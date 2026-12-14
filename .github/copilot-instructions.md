@@ -45,7 +45,7 @@ Key inputs & examples
 
 Important code locations (quick map)
 - `src/constants.f90` — global defaults and `init_constants()` (kinds, defaults: `f_input`, `f_poscar`, `f_eig`, `f_kpoint`, `model_type`, `nomega`, `ncache`).
-- `src/parser.f90` — input keyword handling (explicit keywords: JOB, FPOSCAR, FEIGEN, FKPOINTS, FWANNIER, IBAND, NCACHE, EELSMODE, OMEGA, QPOINT, QTAG, EFERMI, TEMPERATURE, DELTA, CALC_IQR, TMPI, TDEBUG, MODEL, SIGMA, NEDOS, ERANGE, FDOS, GAUSSIAN_CUTOFF).
+- `src/parser.f90` — input keyword handling (explicit keywords: JOB, MODEL, FPOSCAR, FKPOINTS, FEIGEN, FDOS, FEELS, FEMATRIX, FWANNIER, IBAND, NCACHE, TMPI, TDEBUG, NEDOS, ERANGE, SIGMA, GAUSSIAN_CUTOFF, DOS_NORMALIZE, OMEGA, QPOINT, QTAG, EFERMI, TEMPERATURE, DELTA, EELSMODE, WRITEM, TB_GAMMA0, TB_GAMMA1, TB_D0, TB_ONSITE, TB_RCUT, TB_EPSILON).
 - `src/main.f90` — MPI initialization and job dispatch (`B` for band, `D` for DOS, `E` for EELS).
 - `src/mpi_solver.f90` — MPI orchestration, workload partition (`calculate_workload`), broadcasting, and collection patterns.
 - `src/solver.f90` — serial solver wrapper (calls `build_H` then LAPACK `zheevr` via `interface.f90`).
