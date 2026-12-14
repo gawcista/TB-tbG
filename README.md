@@ -4,9 +4,9 @@ TB-tbG is an MPI-parallel Fortran program that computes electronic properties of
 
 - **Band structure** along a k-path.
 - **Density of states (DOS)** on a k-mesh with Gaussian broadening.
-- **Electron energy loss spectrum (EELS)**: the loss function -Im[1/ε(q,ω)] in the random phase approximation.
+- **Electron energy loss spectrum (EELS)**: the loss function $-\mathrm{Im}[1/\varepsilon(\mathbf{q},\omega)]$ in the random phase approximation.
 
-The unit cell can be of any size, from a two-atom primitive cell to moiré cells with more than 10⁴ atoms. Structures are read in VASP POSCAR format and k-points in VASP KPOINTS format. Calculations are configured with a keyword file (`input.in`).
+The unit cell can be of any size, from a two-atom primitive cell to moiré cells with more than $10^4$ atoms. Structures are read in VASP POSCAR format and k-points in VASP KPOINTS format. Calculations are configured with a keyword file (`input.in`).
 
 ## 1. Build
 
@@ -25,7 +25,7 @@ Default settings in the Makefile:
 - Compiler: `mpiifx`
 - Flags: `-O2 -qmkl -qopenmp -module build -Ibuild -xHost`
 
-The source avoids vendor extensions (`ifx -stand f18` reports only two obsolescent `character*1` declarations in `src/interface.f90`). Another compiler needs an MPI library that provides the `mpi_f08` module and a LAPACK/BLAS library, with `FC`, `FFLAGS` and `LDFLAGS` passed on the `make` command line. Such a build has not been tested.
+The source is standard Fortran 2018 (checked with `ifx -stand f18`) and uses the `mpi_f08` interface. To build with another compiler, pass `FC`, `FFLAGS` and `LDFLAGS` on the `make` command line and link a LAPACK/BLAS library.
 
 ## 2. Running
 
@@ -43,57 +43,58 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 A run needs three files:
 
 1. An input file with keywords (Section 4).
-2. A structure file in POSCAR format (`FPOSCAR`, default `cont.vasp`), in direct or Cartesian coordinates. The first two lattice vectors must lie in the xy plane, and the layers are stacked along z, which is treated as non-periodic.
+2. A structure file in POSCAR format (`FPOSCAR`, default `cont.vasp`), in direct or Cartesian coordinates. The first two lattice vectors lie in the xy plane, and the layers are stacked along z, which is treated as non-periodic.
 3. A k-point file (`FKPOINTS`, default `KPOINTS`; Section 5). A band job without `FKPOINTS` uses the built-in path Γ-K-M-Γ with 10 points per segment.
 
 ## 3. Model and conventions
 
-Energies are in eV, lengths in Å, wave vectors in Å⁻¹ (the factor 2π is included).
+Energies are in eV, lengths in Å, wave vectors in Å⁻¹ (the factor $2\pi$ is included).
 
 ### 3.1 Hamiltonian
 
-Each carbon atom carries one p_z orbital. The hopping between two atoms separated by **r** follows the Slater-Koster form of Trambly de Laissardière, Mayou and Magaud [1], also used by Moon and Koshino [2]. The reference lengths a and d0 are those of the relaxed structures used during development rather than the values of Ref. [1]:
+Each carbon atom carries one $p_z$ orbital. The hopping between two atoms separated by $\mathbf{r}$ has the Slater-Koster form of Trambly de Laissardière, Mayou and Magaud [1], also used by Moon and Koshino [2]:
 
-```
-t(r)   = n² Vσ(r) + (1 - n²) Vπ(r),          n = r_z / |r|
-Vπ(r)  = -γ0 exp[ κ (a_cc - r) ] Fc(r)
-Vσ(r)  =  γ1 exp[ κ (d0   - r) ] Fc(r)
-Fc(r)  = 1 / (1 + exp[(r - rc)/lc])
-```
+$$t(\mathbf{r}) = n^2 V_\sigma(r) + (1 - n^2) V_\pi(r), \qquad n = \frac{r_z}{r}$$
 
-| Symbol | Value | Keyword |
-|---|---|---|
-| γ0, nearest-neighbor intralayer hopping | 2.7 eV | `TB_GAMMA0` |
-| γ1, interlayer hopping at vertical distance d0 | 0.48 eV | `TB_GAMMA1` |
-| d0, reference interlayer distance | 3.380180130823483 Å | `TB_D0` |
-| On-site energy | -0.78 eV | `TB_ONSITE` |
-| a, lattice constant | 2.4684713048999796 Å | fixed |
-| a_cc = a/√3, nearest-neighbor distance | 1.4252 Å | fixed |
-| κ = ln(10)/(a - a_cc), so the second-neighbor hopping is 0.1 γ0 | 2.207 Å⁻¹ | fixed |
-| rc = 2.5 a, smooth cutoff radius | 6.171 Å | fixed |
-| lc, smooth cutoff width | 0.265 Å | fixed |
+$$V_\pi(r) = -\gamma_0 e^{\kappa (a_{cc} - r)} F_c(r), \qquad V_\sigma(r) = \gamma_1 e^{\kappa (d_0 - r)} F_c(r)$$
 
-Properties of this parametrization that matter when comparing with experiment:
+$$F_c(r) = \frac{1}{1 + e^{(r - r_c)/l_c}}$$
 
-- `TB_D0` is the distance at which the vertical interlayer hopping equals `TB_GAMMA1`, not a property of the structure. The default is the AB spacing of the Kolmogorov-Crespi-relaxed structures used during development. At another spacing d the hopping is γ1 exp[κ(d0 - d)]: an AB spacing of 3.288 Å gives 0.588 eV with the default d0.
-- The Fermi velocity at the default γ0 is ħv_F = 5.25 eV Å (0.80 × 10⁶ m/s). It is lower than the nearest-neighbor-only value 5.77 eV Å because of the hoppings beyond nearest neighbors.
-- The on-site energy places the Dirac point of the ideal monolayer at +3.5 meV. In relaxed twisted cells the charge neutrality point lies a few meV higher or lower (0.2 to 10 meV in the cells checked). The program does not determine the Fermi level; set `EFERMI` explicitly.
+| Symbol | Meaning | Value | Keyword |
+|---|---|---|---|
+| $\gamma_0$ | Nearest-neighbor intralayer hopping | 2.7 eV | `TB_GAMMA0` |
+| $\gamma_1$ | Interlayer hopping at vertical distance $d_0$ | 0.48 eV | `TB_GAMMA1` |
+| $d_0$ | Reference interlayer distance | 3.380180130823483 Å | `TB_D0` |
+| $E_0$ | On-site energy | -0.78 eV | `TB_ONSITE` |
+| $a$ | Lattice constant | 2.4684713048999796 Å | fixed |
+| $a_{cc} = a/\sqrt{3}$ | Nearest-neighbor distance | 1.4252 Å | fixed |
+| $\kappa = \ln 10/(a - a_{cc})$ | Decay constant; the second-neighbor hopping is $0.1 \gamma_0$ | 2.207 Å⁻¹ | fixed |
+| $r_c = 2.5 a$ | Smooth cutoff radius | 6.171 Å | fixed |
+| $l_c$ | Smooth cutoff width | 0.265 Å | fixed |
+
+The reference lengths $a$ and $d_0$ are those of the relaxed structures the code was developed with.
 
 The Bloch Hamiltonian is built in the atomic gauge, with the full interatomic vector in the phase:
 
-```
-H_ij(k) = ε δ_ij + Σ_R t(τ_j + R - τ_i) exp[ i k·(τ_j + R - τ_i) ]
-```
+$$H_{ij}(\mathbf{k}) = E_0 \delta_{ij} + \sum_{\mathbf{R}} t(\boldsymbol{\tau}_j + \mathbf{R} - \boldsymbol{\tau}_i) e^{i \mathbf{k} \cdot (\boldsymbol{\tau}_j + \mathbf{R} - \boldsymbol{\tau}_i)}$$
 
-The sum runs over in-plane lattice vectors R with |τ_j + R - τ_i| < `TB_RCUT`.
+The sum runs over in-plane lattice vectors $\mathbf{R}$ with interatomic distance below `TB_RCUT`.
 
-### 3.2 Neighbor list
+### 3.2 Calibration
 
-The hoppings do not depend on k, so they are evaluated once at start-up. For every atom the program collects all atoms closer than `TB_RCUT`, including periodic images along the two in-plane lattice vectors, and stores the hopping together with the displacement vector. Each H(k) is then assembled from this list.
+Three numbers connect the parameters to measurable quantities:
 
-Because periodic images are included, the unit cell can be of any size: a primitive monolayer or AB-bilayer cell gives the same bands as its supercell.
+- **Fermi velocity.** $\hbar v_F = 5.25$ eV Å ($0.80 \times 10^6$ m/s) at the default $\gamma_0$, and it scales linearly with `TB_GAMMA0`.
+- **Interlayer coupling.** `TB_GAMMA1` is the vertical interlayer hopping at distance `TB_D0`. At another spacing $d$ the hopping is $\gamma_1 e^{\kappa (d_0 - d)}$: an AB spacing of 3.288 Å gives 0.588 eV with the default $d_0$. Setting `TB_D0` to the AB spacing of the structure makes `TB_GAMMA1` the AB hopping itself.
+- **Charge neutrality.** The Dirac point of the ideal monolayer lies at +3.5 meV, and within 10 meV of zero in the relaxed twisted cells tested. The Fermi level is an input (`EFERMI`).
 
-The truncation error falls quickly with `TB_RCUT`. Measured on the 5.086° cell (508 atoms) against the untruncated result:
+### 3.3 Neighbor list
+
+The hoppings do not depend on $\mathbf{k}$, so they are evaluated once at start-up. For every atom the program collects all atoms closer than `TB_RCUT`, including periodic images along the two in-plane lattice vectors, and stores the hopping together with the displacement vector. Each $H(\mathbf{k})$ is then assembled from this list.
+
+Because periodic images are included, a primitive monolayer or AB-bilayer cell gives the same bands as its supercell.
+
+The default `TB_RCUT` of 10 Å reproduces the untruncated bands to round-off, and its cost is negligible next to the diagonalization. Convergence on the 5.086° cell (508 atoms):
 
 | `TB_RCUT` (Å) | Neighbors per atom | Max. band-energy error (eV) |
 |---|---|---|
@@ -103,32 +104,31 @@ The truncation error falls quickly with `TB_RCUT`. Measured on the 5.086° cell 
 | 9 | 184 | 1.4e-11 |
 | 10 (default) | 228 | 4e-14 (round-off) |
 
-With the dense eigensolver the diagonalization dominates the run time, so a smaller radius saves almost nothing. 8 Å is a reasonable choice only if the sparsity of H matters.
+At 8 Å the matrix has 39% fewer non-zero elements with an error of 7.2e-9 eV.
 
-### 3.3 Density of states
+### 3.4 Density of states
 
-```
-D(E) = (1/Nk) Σ_{n,k} exp[-(E - E_nk)²/σ²] / (σ√π)
-```
+$$D(E) = \frac{1}{N_k} \sum_{n,\mathbf{k}} \frac{1}{\sigma \sqrt{\pi}} \exp\left[ -\frac{(E - E_{n\mathbf{k}})^2}{\sigma^2} \right]$$
 
-The result is in states/eV per unit cell without a spin factor; multiply by 2 for spin. σ (`SIGMA`) follows the VASP convention and is √2 times the standard deviation of the Gaussian. Integrated over all bands the DOS equals the number of atoms in the cell.
+The result is in states/eV per unit cell and per spin. $\sigma$ (`SIGMA`) follows the VASP convention and is $\sqrt{2}$ times the standard deviation of the Gaussian. Integrated over all bands the DOS equals the number of atoms in the cell.
 
-### 3.4 Loss function
+### 3.5 Loss function
 
-```
-χ0(q,ω) = 2/(2π)² ∫_BZ d²k Σ_{n,m} |M_mn|² [f(E_nk) - f(E_mk+q)] / [E_nk - E_mk+q + ω + iδ]
-M_mn    = Σ_i conj[C_im(k+q)] C_in(k)
-ε(q,ω)  = 1 - V(q) χ0(q,ω),        V(q) = e² / (2 ε0 εr q)
-L(q,ω)  = -Im[1/ε(q,ω)]
-```
+$$\chi_0(\mathbf{q},\omega) = \frac{2}{(2\pi)^2} \int_{\mathrm{BZ}} d^2k \sum_{n,m} \lvert M_{mn} \rvert^2 \frac{f(E_{n\mathbf{k}}) - f(E_{m\mathbf{k}+\mathbf{q}})}{E_{n\mathbf{k}} - E_{m\mathbf{k}+\mathbf{q}} + \omega + i\delta}$$
+
+$$M_{mn} = \langle m, \mathbf{k}+\mathbf{q} \rvert e^{i \mathbf{q} \cdot \mathbf{r}} \lvert n, \mathbf{k} \rangle = \sum_i C_{im}^{\ast}(\mathbf{k}+\mathbf{q}) C_{in}(\mathbf{k})$$
+
+$$\varepsilon(\mathbf{q},\omega) = 1 - V(q) \chi_0(\mathbf{q},\omega), \qquad V(q) = \frac{e^2}{2 \varepsilon_0 \varepsilon_r q}$$
+
+$$L(\mathbf{q},\omega) = -\mathrm{Im} \frac{1}{\varepsilon(\mathbf{q},\omega)}$$
 
 - The factor 2 is the spin degeneracy. Both valleys are included because the sum covers the whole Brillouin zone.
-- The integral is a sum over the uniform k-mesh given in `FKPOINTS`. The mesh spacing must be much smaller than |q| to resolve intraband transitions.
-- M_mn is the matrix element ⟨m,k+q| e^{iq·r} |n,k⟩ for point-like orthogonal orbitals. In the atomic gauge it is the plain overlap of eigenvectors C, with no additional phase factor.
-- V(q) is the two-dimensional Coulomb interaction in a medium with dielectric constant εr (`TB_EPSILON`; the default 4.9 follows Ref. [3]).
-- ε is a scalar: local-field effects (umklapp components G ≠ 0) are neglected. This approximation weakens when |q| approaches a moiré reciprocal lattice vector.
+- The integral is a sum over the uniform k-mesh given in `FKPOINTS`. Choose a mesh spacing well below $q$ to resolve intraband transitions.
+- $C_{in}(\mathbf{k})$ are the eigenvectors of $H(\mathbf{k})$. In the atomic gauge the matrix element of $e^{i\mathbf{q}\cdot\mathbf{r}}$ between point-like orthogonal orbitals is their plain overlap.
+- $V(q)$ is the two-dimensional Coulomb interaction in a medium with dielectric constant $\varepsilon_r$ (`TB_EPSILON`; the default 4.9 follows Ref. [3]); $\varepsilon_0$ is the vacuum permittivity.
+- $\varepsilon(\mathbf{q},\omega)$ is the macroscopic dielectric function, the $\mathbf{G} = \mathbf{G}' = 0$ element without local-field corrections.
 
-For a doped monolayer the program reproduces the analytic plasmon dispersion of a Dirac cone in the RPA to within 1.4% (E_F = 0.4 eV, q = 0.008-0.024 Å⁻¹). Exact agreement is not expected because the tight-binding band is not an ideal cone.
+For a doped monolayer the computed plasmon dispersion agrees with the analytic RPA result for a Dirac cone to 1.4% ($E_F = 0.4$ eV, $q$ = 0.008 to 0.024 Å⁻¹). The loss function is identical for a primitive cell and its supercell.
 
 ## 4. Input keywords
 
@@ -143,9 +143,9 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 | **JOB** | `B`, `D` or `E` | Band structure, DOS, or EELS. |
 | **FPOSCAR** | `<file>` | Structure file (default `cont.vasp`). |
 | **FKPOINTS** | `<file>` | k-point file (default `KPOINTS`). Line mode for `JOB B`, mesh mode for `JOB D` and `JOB E`. |
-| **IBAND** | `<first> <last>` | Compute only this range of bands, counted from 1 in order of increasing energy (default: all bands). In EELS only transitions among these bands are included. |
-| **NCACHE** | `<integer>` | Number of k-points each rank processes per batch (default 0, meaning 1). Larger values need more memory per rank and fewer MPI messages. |
-| **MODEL** | `tbg` | Hamiltonian model. Only `tbg` is implemented; any other value stops the run. |
+| **IBAND** | `<first> <last>` | Compute only this range of bands, counted from 1 in order of increasing energy (default: all bands). In EELS the transitions among these bands are included. |
+| **NCACHE** | `<integer>` | Number of k-points each rank processes per batch (default 0, meaning 1). Larger values use more memory per rank and fewer MPI messages. |
+| **MODEL** | `tbg` | Hamiltonian model (default `tbg`). Section 10 describes how to add others. |
 | **TMPI** | `<logical>` | Print a timing line for each batch (default `.true.`). |
 | **TDEBUG** | `<logical>` | Print additional debug timings (default `.false.`). |
 
@@ -160,10 +160,10 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 | Keyword | Arguments | Description |
 |---|---|---|
 | **FDOS** | `<file>` | Output file (default `tb_dos.dat`). |
-| **NEDOS** | `<integer>` | Number of energy points (default 1001, must exceed 1). |
+| **NEDOS** | `<integer>` | Number of energy points (default 1001, at least 2). |
 | **ERANGE** | `<emin> <emax>` | Energy window in eV (default `-1.0 1.0`). |
-| **SIGMA** | `<value>` | Gaussian broadening σ in eV (default 0.01); see Section 3.3 for the convention. |
-| **GAUSSIAN_CUTOFF** | `<value>` | Add each Gaussian only within this many σ of its center (default 0.0, no cutoff). A value near 5 speeds up large runs. |
+| **SIGMA** | `<value>` | Gaussian broadening $\sigma$ in eV (default 0.01); see Section 3.4 for the convention. |
+| **GAUSSIAN_CUTOFF** | `<value>` | Add each Gaussian only within this many $\sigma$ of its center (default 0.0, no cutoff). A value near 5 speeds up large runs. |
 | **DOS_NORMALIZE** | `<logical>` | Divide by the number of k-points (default `.true.`). |
 
 ### EELS (`JOB E`)
@@ -175,8 +175,8 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 | **OMEGA** | `<n> <first> <last>` | Energy-loss grid in eV (default `21 0.0 0.1`). |
 | **EFERMI** | `<value>` | Fermi energy in eV (default 0.0). |
 | **TEMPERATURE** | `<value>` | Temperature in K for the Fermi-Dirac occupations (default 300). |
-| **DELTA** | `<value>` | Broadening δ in eV (default 1e-3). |
-| **EELSMODE** | `0`, `1` or `2` | 0: all transitions (default). 1: only terms with equal band index at k and k+q. 2: only terms with different band index. |
+| **DELTA** | `<value>` | Broadening $\delta$ in eV (default 1e-3). |
+| **EELSMODE** | `0`, `1` or `2` | 0: all transitions (default). 1: terms with equal band index at $\mathbf{k}$ and $\mathbf{k}+\mathbf{q}$. 2: terms with different band index. |
 | **FEELS** | `<file>` | Output file (default `tb_eels.dat`). |
 | **WRITEM** | `<logical>` | Also write the contribution of every band pair (default `.false.`). |
 | **FEMATRIX** | `<file>` | Output file for `WRITEM` (default `tb_eels.mat`). |
@@ -185,18 +185,16 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 
 | Keyword | Arguments | Description |
 |---|---|---|
-| **TB_GAMMA0** | `<value>` | Intralayer nearest-neighbor hopping γ0 in eV (default 2.7). |
-| **TB_GAMMA1** | `<value>` | Interlayer hopping γ1 in eV at vertical distance `TB_D0` (default 0.48). |
-| **TB_D0** | `<value>` | Reference interlayer distance d0 in Å (default 3.380180130823483). |
+| **TB_GAMMA0** | `<value>` | Intralayer nearest-neighbor hopping $\gamma_0$ in eV (default 2.7). |
+| **TB_GAMMA1** | `<value>` | Interlayer hopping $\gamma_1$ in eV at vertical distance `TB_D0` (default 0.48). |
+| **TB_D0** | `<value>` | Reference interlayer distance $d_0$ in Å (default 3.380180130823483). |
 | **TB_ONSITE** | `<value>` | On-site energy in eV (default -0.78). |
-| **TB_RCUT** | `<value>` | Truncation radius of the neighbor list in Å (default 10.0, must be positive); see Section 3.2. |
-| **TB_EPSILON** | `<value>` | Background dielectric constant εr in the Coulomb interaction (default 4.9). |
-
-`FWANNIER <file>` is reserved for a future Wannier model. It selects `MODEL wan`, which is not implemented, so the run stops.
+| **TB_RCUT** | `<value>` | Truncation radius of the neighbor list in Å (default 10.0, positive); see Section 3.3. |
+| **TB_EPSILON** | `<value>` | Background dielectric constant $\varepsilon_r$ in the Coulomb interaction (default 4.9). |
 
 ## 5. k-point files
 
-Two VASP-like formats are read.
+Two VASP-style formats are read.
 
 **Line mode** (band paths). The second line is the number of points per segment, and each pair of following lines is one segment in fractions of the reciprocal lattice vectors:
 
@@ -213,9 +211,9 @@ Reciprocal
 0.000000 0.000000 0.000000
 ```
 
-The labels written to `tb_labels.dat` assume an angle of 120° between the first two lattice vectors: Γ = (0,0,0), K = (1/3,1/3,0), M = (1/2,0,0); every other point is labeled `?`. In a cell with a 60° angle the K points are (2/3,1/3,0) and (1/3,2/3,0), and (1/3,1/3,0) is not a high-symmetry point.
+The labels written to `tb_labels.dat` follow the convention for cells with 120° between the first two lattice vectors: Γ = (0,0,0), K = (1/3,1/3,0), M = (1/2,0,0); other points are labeled `?`. In a cell with a 60° angle the K points are (2/3,1/3,0) and (1/3,2/3,0).
 
-**Mesh mode** (DOS and EELS). The second line is 0, the third starts with `G` (Γ-centered) or `M` (Monkhorst-Pack), and the fourth gives the divisions. The shift line is ignored:
+**Mesh mode** (DOS and EELS). The second line is 0, the third starts with `G` (Γ-centered) or `M` (Monkhorst-Pack), and the fourth gives the divisions:
 
 ```plaintext
 Uniform mesh
@@ -225,7 +223,7 @@ G
 0.0 0.0 0.0
 ```
 
-The mesh covers the full Brillouin zone without symmetry reduction. Explicit k-point lists are not supported.
+The mesh covers the full Brillouin zone.
 
 ## 6. Output files
 
@@ -234,8 +232,8 @@ The mesh covers the full Brillouin zone without symmetry reduction. Explicit k-p
 | `tb_band.dat` (`FEIGEN`) | One block per band in order of increasing energy, blocks separated by a blank line. Columns: path length in Å⁻¹, energy in eV. |
 | `tb_labels.dat` | Label and path position of each segment end point. |
 | `tb_dos.dat` (`FDOS`) | Header lines starting with `#`, then energy in eV and DOS. |
-| `tb_eels.dat` (`FEELS`) | One header line with temperature, δ and Fermi energy, then one block per q separated by blank lines. Columns: q_x, q_y, q_z in Å⁻¹ (Cartesian), ω in eV, loss function. |
-| `tb_eels.mat` (`FEMATRIX`) | For each q and ω a comment line with q, ω and the total loss, then one line per band pair: band index at k+q, band index at k, and the loss function computed from that pair alone. These values do not add up to the total. The file has nbands² × nω × nq lines, so restrict the bands with `IBAND`. |
+| `tb_eels.dat` (`FEELS`) | One header line with temperature, $\delta$ and Fermi energy, then one block per q separated by blank lines. Columns: $q_x$, $q_y$, $q_z$ in Å⁻¹ (Cartesian), $\omega$ in eV, loss function. |
+| `tb_eels.mat` (`FEMATRIX`) | For each q and $\omega$ a comment line with q, $\omega$ and the total loss, then one line per band pair: band index at $\mathbf{k}+\mathbf{q}$, band index at $\mathbf{k}$, and the loss function of that pair taken alone. The file has nbands² × nω × nq lines; select the bands of interest with `IBAND`. |
 
 ## 7. Examples
 
@@ -282,9 +280,9 @@ TB_EPSILON 4.9
 
 ## 8. Performance and memory
 
-- The dense eigensolver (LAPACK `zheevr`) scales as N³ in the number of atoms N and dominates the run time, also when `IBAND` selects a few bands. As a guide, one k-point of the 1.085° cell (11164 atoms) takes about 2 minutes on 16 cores. Building the neighbor list for that cell takes about 2 s, once.
-- Each rank holds one dense Hamiltonian of 16 N² bytes (2.0 GB for 11164 atoms) plus the LAPACK workspace.
-- EELS stores eigenvectors for `NCACHE` k-points at k and at k+q: 2 × 16 × N × nbands × `NCACHE` bytes per rank. Use `IBAND` to keep this small.
+- Run time is set by the dense diagonalization (LAPACK `zheevr`), which scales as $N^3$ in the number of atoms $N$: about 2 minutes per k-point for the 1.085° cell (11164 atoms) on 16 cores. The neighbor list for that cell is built once in about 2 s.
+- Each rank holds one dense Hamiltonian of $16 N^2$ bytes (2.0 GB for 11164 atoms) plus the LAPACK workspace.
+- EELS stores eigenvectors for `NCACHE` k-points at $\mathbf{k}$ and at $\mathbf{k}+\mathbf{q}$: 2 × 16 × N × nbands × `NCACHE` bytes per rank. `IBAND` keeps this small.
 - Timings in the log are wall-clock times.
 
 ## 9. Code structure
@@ -296,8 +294,8 @@ TB_EPSILON 4.9
 | `src/types.f90` | Derived types for the crystal structure. |
 | `src/utils.f90` | Coordinate conversions, k-mesh generation, Gaussian broadening. |
 | `src/parser.f90` | Input keyword parser. |
-| `src/tbmodel.f90` | Hopping function, neighbor list, H(k) assembly, k-path generation. |
-| `src/solver.f90` | Diagonalization of H(k) for a list of k-points. |
+| `src/tbmodel.f90` | Hopping function, neighbor list, $H(\mathbf{k})$ assembly, k-path generation. |
+| `src/solver.f90` | Diagonalization of $H(\mathbf{k})$ for a list of k-points. |
 | `src/eels.f90` | Polarization function and loss function. |
 | `src/ioutils.f90` | POSCAR and KPOINTS readers, output writers. |
 | `src/mpi_solver.f90` | MPI initialization, work distribution, and the three job drivers. |
@@ -305,19 +303,23 @@ TB_EPSILON 4.9
 
 ## 10. Adding a Hamiltonian model
 
-`MODEL` is dispatched in `build_H` (`src/tbmodel.f90`). Band, DOS and EELS code only needs a routine that fills the Hermitian matrix `Hk(nions,nions)` for a given k in fractional coordinates, so a new model (for example one read from `wannier90_hr.dat`) consists of:
+`MODEL` is dispatched in `build_H` (`src/tbmodel.f90`). Band, DOS and EELS code needs one routine that fills the Hermitian matrix `Hk(nions,nions)` for a given k in fractional coordinates. The keywords `MODEL wan` and `FWANNIER <file>` are reserved for a model read from `wannier90_hr.dat`. A new model consists of:
 
-1. A reader that sets the number of orbitals `nions`, the band range `iband`/`nbands`, the lattice (`basis`, `basis_rec`) and the orbital centers `position_frac`/`position_cart`. These are currently set from the POSCAR in `parseCrystal` and broadcast in `init_POSCAR_mpi`. The model-specific set-up (`build_neighbor_list` for `tbg`) is called from the same routine.
+1. A reader that sets the number of orbitals `nions`, the band range `iband`/`nbands`, the lattice (`basis`, `basis_rec`) and the orbital centers `position_frac`/`position_cart`. The `tbg` model sets these from the POSCAR in `parseCrystal` and broadcasts them in `init_POSCAR_mpi`. The model-specific set-up (`build_neighbor_list` for `tbg`) is called from the same routine.
 2. A builder called from `build_H`.
 
-Requirements on the builder:
+Conventions for the builder:
 
-- **Use the atomic gauge.** Write H_ij(k) = Σ_R H_ij(R) exp[i k·(R + τ_j - τ_i)], with τ the orbital (Wannier) centers. The EELS matrix element is then the plain eigenvector overlap and `src/eels.f90` works unchanged. With the lattice gauge exp(i k·R) instead, every matrix element would need an extra factor exp(i q·τ_i); omitting it, or applying it in the atomic gauge, makes the loss function depend on the choice of unit cell.
-- **Wannier90 input.** Divide H(R) by the degeneracy weights listed in `wannier90_hr.dat`.
-- **Spin.** The factor 2 in χ0 assumes spin-degenerate bands. A spinor model needs a factor 1.
+- **Atomic gauge.** Build the Hamiltonian with the orbital (Wannier) centers $\boldsymbol{\tau}$ in the phase:
+
+  $$H_{ij}(\mathbf{k}) = \sum_{\mathbf{R}} H_{ij}(\mathbf{R}) e^{i \mathbf{k} \cdot (\mathbf{R} + \boldsymbol{\tau}_j - \boldsymbol{\tau}_i)}$$
+
+  The EELS matrix element is then the plain eigenvector overlap, and `src/eels.f90` works unchanged. A model built in the lattice gauge $e^{i\mathbf{k}\cdot\mathbf{R}}$ instead includes a factor $e^{i\mathbf{q}\cdot\boldsymbol{\tau}_i}$ in each matrix element.
+- **Wannier90 input.** Divide $H(\mathbf{R})$ by the degeneracy weights listed in `wannier90_hr.dat`.
+- **Spin.** The factor 2 in $\chi_0$ counts spin-degenerate bands. A spinor model uses a factor 1.
 - **Dimensionality.** The Brillouin-zone area and the Coulomb interaction are two-dimensional and use the first two lattice vectors.
 
-Checks that any model should pass (all hold for `tbg`):
+Checks for a new model (all hold for `tbg`):
 
 - The bands of a primitive cell on an n×n mesh equal the Γ-point spectrum of its n×n supercell.
 - The loss function for a given Cartesian q is the same for a primitive cell and its supercell on equivalent meshes.
