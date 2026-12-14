@@ -142,18 +142,22 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 |---|---|---|
 | **JOB** | `B`, `D` or `E` | Band structure, DOS, or EELS. |
 | **FPOSCAR** | `<file>` | Structure file (default `cont.vasp`). |
-| **FKPOINTS** | `<file>` | k-point file (default `KPOINTS`). Line mode for `JOB B`, mesh mode for `JOB D` and `JOB E`. |
+| **FKPOINTS** | `<file>` | k-point file (default `KPOINTS`). Line mode or a k-point list for `JOB B`, mesh mode for `JOB D` and `JOB E`. |
 | **IBAND** | `<first> <last>` | Compute only this range of bands, counted from 1 in order of increasing energy (default: all bands). In EELS the transitions among these bands are included. |
 | **NCACHE** | `<integer>` | Number of k-points each rank processes per batch (default 0, meaning 1). Larger values use more memory per rank and fewer MPI messages. |
 | **MODEL** | `tbg` | Hamiltonian model (default `tbg`). Section 10 describes how to add others. |
 | **TMPI** | `<logical>` | Print a timing line for each batch (default `.true.`). |
 | **TDEBUG** | `<logical>` | Print additional debug timings (default `.false.`). |
+| **WRITEH** | `<logical>` | Write the real-space Hamiltonian, i.e. the neighbor list of Section 3.3 (default `.false.`). |
+| **FHR** | `<file>` | Output file for `WRITEH` (default `tb_hr.dat`). |
 
 ### Band structure (`JOB B`)
 
 | Keyword | Arguments | Description |
 |---|---|---|
 | **FEIGEN** | `<file>` | Output file for the bands (default `tb_band.dat`). |
+| **WRITEW** | `<logical>` | Also write the eigenvectors of the computed bands (default `.false.`). |
+| **FWAVEF** | `<file>` | Output file for `WRITEW` (default `tb_wavef.dat`). |
 
 ### Density of states (`JOB D`)
 
@@ -194,7 +198,7 @@ An unknown keyword prints a warning and is ignored. A value that cannot be read 
 
 ## 5. k-point files
 
-Two VASP-style formats are read.
+Three VASP-style formats are read.
 
 **Line mode** (band paths). The second line is the number of points per segment, and each pair of following lines is one segment in fractions of the reciprocal lattice vectors:
 
@@ -223,14 +227,29 @@ G
 0.0 0.0 0.0
 ```
 
-The mesh covers the full Brillouin zone.
+The mesh covers the full Brillouin zone. A band job given a mesh file computes the bands on the mesh points.
+
+**Explicit list** (band jobs). The second line is the number of k-points and the third selects the coordinates: `Reciprocal` (or `Direct`) for fractions of the reciprocal lattice vectors, `Cartesian` for Å⁻¹. One k-point per line follows; a fourth column is ignored:
+
+```plaintext
+Selected k-points
+3
+Reciprocal
+0.137 0.291 0.000
+0.412 0.083 0.000
+0.271 0.455 0.000
+```
+
+The bands are written in the order of the list, with the accumulated distance between consecutive points as the first column.
 
 ## 6. Output files
 
 | File | Content |
 |---|---|
 | `tb_band.dat` (`FEIGEN`) | One block per band in order of increasing energy, blocks separated by a blank line. Columns: path length in Å⁻¹, energy in eV. |
-| `tb_labels.dat` | Label and path position of each segment end point. |
+| `tb_labels.dat` | Label and path position of each segment end point (line mode). |
+| `tb_wavef.dat` (`FWAVEF`) | Three header lines, then one block per state: a line `# k <index> <k1 k2 k3> band <index> <energy>` with the k-point in fractional coordinates, followed by the real and imaginary part of the coefficient on each atom. The eigenvectors are in the atomic gauge of Section 3.1 and orthonormal. |
+| `tb_hr.dat` (`FHR`) | Header lines with the number of orbitals, on-site energy and `TB_RCUT`, then one line per hopping: `i j n1 n2 d1 d2 d3 t`. The atoms are `i` ≤ `j`, `n1 n2` is the lattice translation of atom `j`, `d` the interatomic vector in fractional coordinates, and `t` the hopping in eV. $H(\mathbf{k})$ follows by adding $t e^{2\pi i \mathbf{k}\cdot\mathbf{d}}$ to element $(i,j)$ and its complex conjugate to $(j,i)$; entries with `i` = `j` are added once, and the on-site energy goes on the diagonal. |
 | `tb_dos.dat` (`FDOS`) | Header lines starting with `#`, then energy in eV and DOS. |
 | `tb_eels.dat` (`FEELS`) | One header line with temperature, $\delta$ and Fermi energy, then one block per q separated by blank lines. Columns: $q_x$, $q_y$, $q_z$ in Å⁻¹ (Cartesian), $\omega$ in eV, loss function. |
 | `tb_eels.mat` (`FEMATRIX`) | For each q and $\omega$ a comment line with q, $\omega$ and the total loss, then one line per band pair: band index at $\mathbf{k}+\mathbf{q}$, band index at $\mathbf{k}$, and the loss function of that pair taken alone. The file has nbands² × nω × nq lines; select the bands of interest with `IBAND`. |
@@ -278,11 +297,33 @@ DELTA 0.02
 TB_EPSILON 4.9
 ```
 
+### Frozen-phonon matrix elements
+
+`tools/compute_g.py` (Python with NumPy and SciPy) computes
+
+$$g_{mn}(\mathbf{k}) = \langle m,\mathbf{k} \rvert H_f - H_r \lvert n,\mathbf{k} \rangle$$
+
+from two runs on the same cell: the relaxed structure ($H_r$, eigenvectors) and a structure displaced along a phonon mode ($H_f$). Add these lines to a band input and run it in both directories:
+
+```plaintext
+WRITEH T
+WRITEW T
+IBAND 245 264
+```
+
+```bash
+python tools/compute_g.py --hr relaxed/tb_hr.dat --hf displaced/tb_hr.dat \
+                          --wf relaxed/tb_wavef.dat --out g_matrix.dat
+```
+
+The output lists, for every k-point of the run, the band pair and the real part, imaginary part and modulus of $g$ in eV. Both Hamiltonians carry the Bloch phases of the relaxed structure, so $g$ contains the change of the hoppings alone. The diagonal elements reproduce the band-energy shifts of the displaced structure to first order: on the 508-atom cell the remainder falls by a factor of 4 when the displacement is halved.
+
 ## 8. Performance and memory
 
 - Run time is set by the dense diagonalization (LAPACK `zheevr`), which scales as $N^3$ in the number of atoms $N$: about 2 minutes per k-point for the 1.085° cell (11164 atoms) on 16 cores. The neighbor list for that cell is built once in about 2 s.
 - Each rank holds one dense Hamiltonian of $16 N^2$ bytes (2.0 GB for 11164 atoms) plus the LAPACK workspace.
 - EELS stores eigenvectors for `NCACHE` k-points at $\mathbf{k}$ and at $\mathbf{k}+\mathbf{q}$: 2 × 16 × N × nbands × `NCACHE` bytes per rank. `IBAND` keeps this small.
+- With `WRITEW`, rank 0 collects the eigenvectors of all k-points (16 × N × nbands × nk bytes) and writes about 49 bytes per coefficient. `tb_hr.dat` takes about 110 bytes per hopping (6.4 MB for 508 atoms).
 - Timings in the log are wall-clock times.
 
 ## 9. Code structure
@@ -300,6 +341,7 @@ TB_EPSILON 4.9
 | `src/ioutils.f90` | POSCAR and KPOINTS readers, output writers. |
 | `src/mpi_solver.f90` | MPI initialization, work distribution, and the three job drivers. |
 | `src/main.f90` | Main program: initialization and job dispatch. |
+| `tools/compute_g.py` | Frozen-phonon matrix elements from `tb_hr.dat` and `tb_wavef.dat`. |
 
 ## 10. Adding a Hamiltonian model
 
