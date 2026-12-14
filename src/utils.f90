@@ -134,7 +134,7 @@ contains
         real(prec) :: inv_recip_basis(3,3)
 
         call matrix_inv(basis_rec, inv_recip_basis)
-        k_frac = matmul(k_cart, transpose(inv_recip_basis))
+        k_frac = matmul(k_cart, inv_recip_basis)
         
     end function k2frac
 
