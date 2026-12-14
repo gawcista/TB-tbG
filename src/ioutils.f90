@@ -392,7 +392,7 @@ contains
 
             ! Write data
             do i = 1, npoints
-                write(300, '(2ES20.10)') energy_grid(i), dos(i)
+                write(300, '(2ES20.10E3)') energy_grid(i), dos(i)
             end do
         close(300)
 
