@@ -6,11 +6,11 @@ module constants
     logical, public :: timer_debug = .false.
     logical, public :: write_hr = .false.
     integer, parameter, public :: prec = SELECTED_REAL_KIND(15)
-    real(prec), parameter, public :: pi = 3.14159265358979323846
-    real(prec), parameter, public :: k_B = 8.617333262145179e-05 ! Boltzmann constant in eV/K
-    real(prec), parameter, public :: epsilon_0_SI = 8.8541878188e-12 ! 
-    real(prec), public :: epsilon_r = 4.9 ! from PhysRevB.102.125403
-    real(prec), parameter, public :: elec = 1.602176634e-19
+    real(prec), parameter, public :: pi = 3.14159265358979323846_prec
+    real(prec), parameter, public :: k_B = 8.617333262145179e-05_prec ! Boltzmann constant in eV/K
+    real(prec), parameter, public :: epsilon_0_SI = 8.8541878188e-12_prec ! 
+    real(prec), public :: epsilon_r = 4.9_prec ! from PhysRevB.102.125403
+    real(prec), parameter, public :: elec = 1.602176634e-19_prec
     ! hoppings
     real(prec), public :: onsite = -0.78_prec ! on-site energy (eV)
     real(prec), public :: gamma0 = 2.7_prec ! 1-st NN hopping (eV)
@@ -24,8 +24,8 @@ module constants
     ! geometric parameters (plasmon)
     logical :: calc_iqr
     real(prec) :: delta ! broadening
-    real(prec) :: efermi = 0.0
-    real(prec) :: temperature = 300
+    real(prec) :: efermi = 0.0_prec
+    real(prec) :: temperature = 300.0_prec
     ! decay constants
     real(prec), parameter :: f_decay = log(0.1_prec)/(a_d-a0)
     real(prec), parameter :: q_pi = a_d * f_decay
@@ -72,7 +72,7 @@ contains
         ncache = 0
         nomega = 21
         q_tag = "D"
-        delta = 1e-3
+        delta = 1e-3_prec
         calc_iqr = .false.
         model_type = "tbg"
         f_wannier = 'wannier90'

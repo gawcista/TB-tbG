@@ -20,9 +20,9 @@ contains
         ! return e²/((2pi)^2*ϵ₀*ϵ_r*q)
         use constants, only:elec,epsilon_0_SI,prec,epsilon_r,pi
         real(prec) :: q(3),V,V_f,q_mod
-        V_f = elec*1.e10/epsilon_0_SI ! e²/ϵ₀~45.2 eV*angstrom
+        V_f = elec*1.e10_prec/epsilon_0_SI ! e²/ϵ₀~45.2 eV*angstrom
         q_mod = norm2(q)
-        if (q_mod<1e-5) q_mod = 1e-5
+        if (q_mod<1e-5_prec) q_mod = 1e-5_prec
         V = V_f/((2*pi)**2*epsilon_r*q_mod) 
     end function V_q 
 

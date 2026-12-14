@@ -45,7 +45,7 @@ contains
                     R_vec = r_reduced(position_frac(j,:) - position_frac(i,:))
                     HR = tbg_hopping(r2cart(R_vec))   
                     phase = 2.0_prec * pi * dot_product(kvec, R_vec)
-                    Hk(i,j) = HR * exp(cmplx(0.0_prec, phase))
+                    Hk(i,j) = HR * exp(cmplx(0.0_prec, phase, prec))
                     Hk(j,i) = conjg(Hk(i,j))    
                 end if
             end do

@@ -12,7 +12,7 @@ module types
         character(len=64) :: title
         real(prec) :: basis(3,3),basis_rec(3,3)
         type(atom_unit), allocatable :: atom(:)
-        real :: frac = 1.0
+        real(prec) :: frac = 1.0_prec
         integer, allocatable :: natoms(:)
         character(len=2), allocatable :: elements(:)
         logical :: selective_dynamics 
