@@ -23,7 +23,6 @@ module constants
     real(prec), parameter :: r_c = a0*2.5_prec ! cutoff distance
     real(prec), public :: r_neighbor = 10.0_prec ! neighbor-list truncation radius (AA)
     ! geometric parameters (plasmon)
-    logical :: calc_iqr
     real(prec) :: delta ! broadening
     real(prec) :: efermi = 0.0_prec
     real(prec) :: temperature = 300.0_prec
@@ -74,7 +73,6 @@ contains
         nomega = 21
         q_tag = "D"
         delta = 1e-3_prec
-        calc_iqr = .false.
         model_type = "tbg"
         f_wannier = 'wannier90'
         eels_mode = 0

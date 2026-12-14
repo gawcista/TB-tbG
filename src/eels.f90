@@ -26,72 +26,23 @@ contains
         V = V_f/((2*pi)**2*epsilon_r*q_mod) 
     end function V_q 
 
-    subroutine calculate_IPF_k(omegalist,eig_k,eig_kq,phi_k,phi_kq,resultlist,q_cart,matrix_contrib)
-        ! require cartesian q
-        use constants, only: prec,nbands,nions,write_matrix
-        real(prec), intent(in) :: omegalist(:),eig_k(:),eig_kq(:)
-        complex(prec), intent(in) :: phi_k(:,:),phi_kq(:,:)
-        real(prec), intent(in), optional :: q_cart(3)
-        complex(prec), intent(inout) :: resultlist(:)
-        complex(prec), intent(inout), optional :: matrix_contrib(:,:,:)  ! (nbands,nbands,nomega)
-        complex(prec), allocatable :: phase(:),phi_k_scaled(:,:),M(:,:)
-        real(prec), allocatable :: f_k(:), f_kq(:)
-        integer :: i
-
-        allocate(phase(nions),phi_k_scaled(nions,nbands),M(nbands,nbands))
-        allocate(f_k(nbands),f_kq(nbands))
-        do i = 1, nbands
-            f_k(i) = Fermi_Dirac(eig_k(i))
-            f_kq(i) = Fermi_Dirac(eig_kq(i))
-        end do
-
-        if (present(matrix_contrib) .and. write_matrix) matrix_contrib = (0.0_prec, 0.0_prec)
-
-        if (present(q_cart)) then
-            call calculate_IPF_k_work(omegalist,eig_k,eig_kq,f_k,f_kq,phi_k,phi_kq,resultlist, &
-                                      phase,phi_k_scaled,M,q_cart,matrix_contrib)
-        else if (present(matrix_contrib)) then
-            call calculate_IPF_k_work(omegalist,eig_k,eig_kq,f_k,f_kq,phi_k,phi_kq,resultlist, &
-                                      phase,phi_k_scaled,M,matrix_contrib=matrix_contrib)
-        else
-            call calculate_IPF_k_work(omegalist,eig_k,eig_kq,f_k,f_kq,phi_k,phi_kq,resultlist, &
-                                      phase,phi_k_scaled,M)
-        end if
-
-        deallocate(phase,phi_k_scaled,M,f_k,f_kq)
-
-    end subroutine calculate_IPF_k
-
-    subroutine calculate_IPF_k_work(omegalist,eig_k,eig_kq,f_k,f_kq,phi_k,phi_kq,resultlist, &
-                                   phase,phi_k_scaled,M,q_cart,matrix_contrib)
-        ! require cartesian q
-        use constants, only: prec,nbands,nions,position_cart,delta,eels_mode,write_matrix
+    subroutine calculate_IPF_k_work(omegalist,eig_k,eig_kq,f_k,f_kq,phi_k,phi_kq,resultlist,M,matrix_contrib)
+        ! M(m,n) = <m,k+q| exp(iq.r) |n,k> = sum_i conjg(phi_kq(i,m))*phi_k(i,n). This holds because H(k) is
+        ! built in the atomic gauge (Bloch phase exp(ik.(R+tau_i))); no extra exp(iq.tau_i) factor is needed.
+        use constants, only: prec,nbands,nions,delta,eels_mode,write_matrix
         use interface, only: zgemm
         real(prec), intent(in) :: omegalist(:),eig_k(:),eig_kq(:),f_k(:),f_kq(:)
         complex(prec), intent(in) :: phi_k(:,:),phi_kq(:,:)
         complex(prec), intent(inout) :: resultlist(:)
-        complex(prec), intent(inout) :: phase(:),phi_k_scaled(:,:),M(:,:)
-        real(prec), intent(in), optional :: q_cart(3)
+        complex(prec), intent(inout) :: M(:,:)
         complex(prec), intent(inout), optional :: matrix_contrib(:,:,:)  ! (nbands,nbands,nomega)
         integer :: i,iband_k,iband_kq,nomega
         real(prec) :: delta_f, delta_E, matrix_weight
 
-        if (present(q_cart)) then
-            do i = 1,nions
-                phase(i) = exp(cmplx(0.0_prec, dot_product(q_cart,position_cart(i,:)),prec))
-            end do
-        else
-            phase = cmplx(1.0_prec, 0.0_prec, prec)
-        end if
-
-        do i=1, nbands
-            phi_k_scaled(:,i) = phi_k(:,i) * phase
-        end do
-
         call zgemm('C', 'N', nbands, nbands, nions, &
                cmplx(1.0_prec, 0.0_prec, prec), &
                phi_kq, nions, &
-               phi_k_scaled, nions, &
+               phi_k, nions, &
                cmplx(0.0_prec, 0.0_prec, prec), &
                M, nbands)
 
@@ -125,23 +76,22 @@ contains
     end subroutine calculate_IPF_k_work
 
     subroutine calculate_IPF_klist(omegalist,klist_frac,q_list_frac,IPF,matrix_contrib)
-        use constants, only: prec,calc_iqr,write_matrix,nbands,nions
-        use utils, only: k2frac,k2cart,k2frac_list
+        use constants, only: prec,write_matrix,nbands
         use solver, only : calculate_klist
         real(prec), intent(in) :: omegalist(:),klist_frac(:,:),q_list_frac(:,:)
         complex(prec), allocatable, intent(inout):: IPF(:,:)
         complex(prec), allocatable, intent(inout), optional :: matrix_contrib(:,:,:,:)  ! (nbands,nbands,nomega,nqpts)
-        real(prec) :: q_frac(3),q_cart(3)
+        real(prec) :: q_frac(3)
         real(prec), allocatable :: f_k(:), f_kq(:)
         real(prec), allocatable :: kqlist_frac(:,:),eig_k(:,:),eig_kq(:,:)
-        complex(prec),allocatable :: phi_k(:,:,:),phi_kq(:,:,:),phase(:),phi_k_scaled(:,:),M(:,:)
+        complex(prec),allocatable :: phi_k(:,:,:),phi_kq(:,:,:),M(:,:)
         integer :: nkpts,nqpts,ik,iq,nomega,iband
 
         nkpts = size(klist_frac,1)
         nqpts = size(q_list_frac,1)
         nomega = size(omegalist)
         allocate(kqlist_frac(nkpts,3))
-        allocate(phase(nions),phi_k_scaled(nions,nbands),M(nbands,nbands))
+        allocate(M(nbands,nbands))
         allocate(f_k(nbands),f_kq(nbands))
         if (.not. allocated(IPF)) then
             allocate(IPF(nomega,nqpts))
@@ -157,7 +107,6 @@ contains
         call calculate_klist(klist_frac,eig_k,phi_k)
         do iq = 1, nqpts
             q_frac = q_list_frac(iq,:)
-            q_cart = k2cart(q_frac)
             do ik = 1, nkpts
                 kqlist_frac(ik,:) = klist_frac(ik,:) + q_frac
             end do
@@ -168,30 +117,16 @@ contains
                     f_kq(iband) = Fermi_Dirac(eig_kq(iband,ik))
                 end do
                 if (present(matrix_contrib) .and. write_matrix) then
-                    if (calc_iqr) then
-                        call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
-                                                  phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq), &
-                                                  phase,phi_k_scaled,M,q_cart,matrix_contrib(:,:,:,iq))
-                    else
-                        call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
-                                                  phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq), &
-                                                  phase,phi_k_scaled,M,matrix_contrib=matrix_contrib(:,:,:,iq))
-                    end if
+                    call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
+                                              phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq),M,matrix_contrib(:,:,:,iq))
                 else
-                    if (calc_iqr) then
-                        call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
-                                                  phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq), &
-                                                  phase,phi_k_scaled,M,q_cart)
-                    else
-                        call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
-                                                  phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq), &
-                                                  phase,phi_k_scaled,M)
-                    end if
+                    call calculate_IPF_k_work(omegalist,eig_k(:,ik),eig_kq(:,ik),f_k,f_kq, &
+                                              phi_k(:,:,ik),phi_kq(:,:,ik),IPF(:,iq),M)
                 end if
             end do
             deallocate(eig_kq,phi_kq)
         end do
-        deallocate(eig_k,phi_k,kqlist_frac,phase,phi_k_scaled,M,f_k,f_kq)
+        deallocate(eig_k,phi_k,kqlist_frac,M,f_k,f_kq)
 
     end subroutine calculate_IPF_klist
 

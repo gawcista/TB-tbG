@@ -35,6 +35,8 @@ contains
                 read(unit,"(A)",iostat=io) line
                 if (io /= 0) exit
                 if (len_trim(line) == 0) cycle
+                tmp = adjustl(line)
+                if (isComment(tmp(1:1))) cycle
                 read(line,*,iostat=io) key
                 if (.not. isComment(key(1:1))) then
                     select case (key)
@@ -90,8 +92,6 @@ contains
                             read(line,*,iostat=io) tmp,gaussian_cutoff
                         case ('DOS_NORMALIZE')
                             read(line,*,iostat=io) tmp,dos_normalize
-                        case('CALC_IQR')
-                            read(line,*,iostat=io) tmp,calc_iqr
                         case('TMPI')
                             read(line,*,iostat=io) tmp,timer_mpi
                         case('TDEBUG')
@@ -112,6 +112,8 @@ contains
                             read(line,*,iostat=io) tmp,d0
                         case('TB_RCUT')
                             read(line,*,iostat=io) tmp,r_neighbor
+                        case default
+                            if (rank == 0) write(*,'(A)') "[Input] Warning: unknown keyword ignored: "//trim(key)
                     end select
                     if (io /= 0) then
                         if (rank == 0) write(*,'(A)') "[Input] Error: cannot parse line: "//trim(line)

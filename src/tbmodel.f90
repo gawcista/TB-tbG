@@ -112,6 +112,8 @@ contains
         select case (model_type)
             case('tbg')
                 call build_H_tbg(kvec,Hk)
+            case default
+                error stop "[Model] MODEL is not implemented (only 'tbg' is available)"
         end select
     end subroutine build_H
 
