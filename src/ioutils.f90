@@ -1,4 +1,5 @@
 module ioutils
+    use mpi_f08, only: MPI_Wtime
     use utils
     implicit none
     
@@ -13,12 +14,12 @@ contains
         character(len=64) :: temp_line
         character(len=1) :: tag
         real(prec) :: temp_position(3)
-        real :: t_start,t_end
+        real(8) :: t_start,t_end
         integer :: unit=100
 
         if (timer_cpu) then
-            write(*, '(A,1X,A,1X,A,1X,$)') "[IO] Reading POSCAR file: ", trim(filename), "..."
-            call cpu_time(t_start)
+            write(*, '(A,1X,A,1X,A,1X)', advance='no') "[IO] Reading POSCAR file: ", trim(filename), "..."
+            t_start = MPI_Wtime()
         end if
 
         open(unit, file=filename, status='old', action='read')
@@ -66,7 +67,7 @@ contains
         close(unit)
         
         if (timer_cpu) then
-            call cpu_time(t_end)
+            t_end = MPI_Wtime()
             write(*, '(A,1X,F8.3)') "Done! Time elapsed (s): ", t_end - t_start
         end if
 
@@ -115,7 +116,7 @@ contains
         real(prec), allocatable,optional, intent(out) :: klist_frac(:,:)
         character(len=64) :: fin,mode,tag
         character(len=128) :: line
-        integer :: i,unit,nk(3),nkpts
+        integer :: i,io,unit,nk(3),nkpts
         type(node), pointer :: head, current
         real(prec) :: values(3)
 
@@ -130,7 +131,7 @@ contains
         nkpts = 0
         open(unit, file=fin, status='old', action='read')
             read(unit, '(A)') line
-            read(unit, '(I)') nk(1)
+            read(unit, *) nk(1)
             if (nk(1) == 0) then
                 ! determine k-mesh automatically
                 read(unit, '(A)') mode
@@ -146,8 +147,9 @@ contains
                     nk_path = nk(1)
                     read(unit, '(A)') tag
                     nullify(head)
-                    do while (.not. eof(unit))
-                        read(unit, '(A)') line
+                    do
+                        read(unit, '(A)', iostat=io) line
+                        if (io /= 0) exit
                         if (len_trim(line)==0) cycle ! skip empty lines
                         read(line,*) values
                         allocate(current)
@@ -202,9 +204,9 @@ contains
         integer, intent(in), optional :: istart,iend
         character(len=3) :: dstyle = 'gnu'
         integer :: unit, i, j, nkpoints, ib_start, ib_end
-        real :: t_start,t_end
+        real(8) :: t_start,t_end
         
-        call cpu_time(t_start)
+        t_start = MPI_Wtime()
 
         unit = 200
         nkpoints = size(x_list,1)
@@ -225,7 +227,7 @@ contains
         write(*,'(A,I4,A,I4,1X,A,1X,I5,1X,A,1X,A,1X)') "[IO] Writing band ",ib_start,"-",ib_end,"on",nkpoints,"k-points to",f_eig
         open(unit, file=f_eig, status='replace', action='write')
             if (dstyle == 'gnu') then
-                write(*,'(A,1X,A,1X,$)') "[IO] Output style: gnuplot"
+                write(*,'(A,1X)', advance='no') "[IO] Output style: gnuplot"
                 do i = ib_start,ib_end
                     do j = 1, nkpoints
                         write(unit,'(F12.8,1X,F20.15)') x_list(j), eig(i,j)
@@ -235,7 +237,7 @@ contains
             end if
         close(unit)
 
-        call cpu_time(t_end)
+        t_end = MPI_Wtime()
         write(*, '(A,1X,F8.3)') "[IO] Done! Time elapsed (s): ", t_end - t_start
     end subroutine writeBand
 
@@ -321,10 +323,11 @@ contains
                 omega_val = omegalist(iomega)
                 ! Calculate total IPF for this (q, omega)
                 epsilon_total = 1.0_prec - Vq * IPF_total(iomega, iq)
-                IPF_total_value = -imag(1.0_prec / epsilon_total)
+                IPF_total_value = -aimag(1.0_prec / epsilon_total)
                 
                 ! Write comment line
-                write(unit, '(A,3F12.8,A,F12.8,A,F12.8)') '# q = [', q_vec, '] omega = ', omega_val, ' IPF_total = ', real(IPF_total_value)
+                write(unit, '(A,3F12.8,A,F12.8,A,F12.8)') '# q = [', q_vec, '] omega = ', omega_val, &
+                    ' IPF_total = ', real(IPF_total_value)
                 
                 ! Write each transition contribution
                 do j_local = 1, nbands
@@ -334,7 +337,7 @@ contains
                         ! Note: matrix indices are (iband_kq, iband_k) in local indexing
                         f_pi_ij = matrix_contrib(i_local, j_local, iomega, iq) * dS
                         epsilon_ij = 1.0_prec - Vq * f_pi_ij
-                        IPF_ij = -imag(1.0_prec / epsilon_ij)
+                        IPF_ij = -aimag(1.0_prec / epsilon_ij)
                         write(unit, '(2I6,1X,F20.12)') i_glob, j_glob, real(IPF_ij)
                     end do
                 end do
@@ -355,9 +358,9 @@ contains
         character(len=64), intent(in), optional :: filename
         character(len=64) :: fout
         integer :: unit, i, npoints
-        real :: t_start, t_end
+        real(8) :: t_start, t_end
 
-        call cpu_time(t_start)
+        t_start = MPI_Wtime()
 
         npoints = size(energy_grid)
         if (npoints /= size(dos)) then
@@ -379,11 +382,11 @@ contains
             write(300, "(A, F10.6, A)") "# Sigma = ", sigma_dos, " eV"
             write(300, "(A, F10.6, A, F10.6, A)") "# Energy range: ", erange(1), " to ", erange(2), " eV"
             write(300, "(A, I8)") "# NEDOS = ", nedos
-            write(300, "(A, L)") "# Gaussian cutoff enabled: ", (gaussian_cutoff > 0.0_prec)
+            write(300, "(A, L1)") "# Gaussian cutoff enabled: ", (gaussian_cutoff > 0.0_prec)
             if (gaussian_cutoff > 0.0_prec) then
                 write(300, "(A, F10.6)") "# Gaussian cutoff factor = ", gaussian_cutoff
             end if
-            write(300, "(A, L)") "# DOS normalized (divided by Nkpts): ", dos_normalize
+            write(300, "(A, L1)") "# DOS normalized (divided by Nkpts): ", dos_normalize
             write(300, "(A)") "#"
             write(300, "(A)") "# Energy(eV)   DOS"
 
@@ -393,7 +396,7 @@ contains
             end do
         close(300)
 
-        call cpu_time(t_end)
+        t_end = MPI_Wtime()
         write(*, '(A,1X,F8.3,A)') "[IO] Done! Time elapsed (s): ", t_end - t_start
     end subroutine writeDOS
 

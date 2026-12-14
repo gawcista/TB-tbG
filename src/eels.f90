@@ -209,7 +209,7 @@ contains
         do iq = 1, nqpts
             do iomega = 1, nomega
                 epsilon = 1._prec - V_q(q_list_cart(iq,:)) * IPF(iomega,iq)
-                resultlist(iomega,iq) = - imag(1._prec/epsilon)
+                resultlist(iomega,iq) = - aimag(1._prec/epsilon)
             end do
         end do
 

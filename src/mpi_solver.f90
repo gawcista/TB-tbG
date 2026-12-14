@@ -30,7 +30,7 @@ contains
         use ioutils, only: parsePOSCAR
         integer :: ierr
         character(len=*), intent(in), optional :: filename
-        real :: t_start,t_end
+        real(8) :: t_start,t_end
 
 
         if (rank == 0) then
@@ -43,8 +43,8 @@ contains
 
         ! Broadcast the lattice structure to all processes
         if (rank == 0 .and. timer_mpi) then
-            call cpu_time(t_start)
-            write(*, '(4X,A,1X,$)') "[MPI] Updating POSCAR data to all MPI processes ..."
+            t_start = MPI_Wtime()
+            write(*, '(4X,A,1X)', advance='no') "[MPI] Updating POSCAR data to all MPI processes ..."
         end if
 
         call MPI_Bcast(nions, 1, MPI_INTEGER, 0, MPI_COMM_WORLD, ierr)
@@ -62,7 +62,7 @@ contains
         call MPI_Bcast(position_cart, size(position_cart), MPI_DOUBLE_PRECISION, 0, MPI_COMM_WORLD, ierr)
 
         if (rank == 0 .and. timer_mpi) then
-            call cpu_time(t_end)
+            t_end = MPI_Wtime()
             write(*, '(A,1X,F12.3)') "Done! Time elapsed (s): ", t_end - t_start
         end if
 
@@ -133,7 +133,7 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
         character(len=1), intent(in), optional :: tag
 
         integer :: nkpts,nkpts_local,ik_start,ik_end
-        real :: t_start,t_end, t_mpi
+        real(8) :: t_start,t_end, t_mpi
         integer,allocatable :: counts(:), displs(:), ngroups_all(:)
         real(prec), allocatable :: eig_group(:,:)
         complex(prec), allocatable :: wavef_group(:,:,:)
@@ -174,14 +174,14 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
             end if
         end if
 
-        call cpu_time(t_start)
+        t_start = MPI_Wtime()
 
         ngroups = ngroups_all(rank+1)
         maxgroups = maxval(ngroups_all)
         cache_size = get_cache_size()
         
         do igroup = 1, maxgroups
-            if (timer_mpi) call cpu_time(t_mpi)
+            if (timer_mpi) t_mpi = MPI_Wtime()
             if (igroup <= ngroups) then
                 group_start = (igroup - 1) * cache_size + 1
                 group_end = min(igroup * cache_size, nkpts_local)
@@ -258,17 +258,17 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
             end if
             
             if (timer_mpi .and. igroup <= ngroups) then
-                call cpu_time(t_end)
+                t_end = MPI_Wtime()
                 write(*, '(4X,A,1X,I4,1X,A,I3,A,I3,1X,A,F12.3)') &
                     "[Solver] Rank", rank, "group", igroup, "/", ngroups, &
-                    "finished! CPU time:", t_end-t_mpi
+                    "finished! Wall time:", t_end-t_mpi
             end if
         end do
 
         if (timer_cpu)  then
-            call cpu_time(t_end)
+            t_end = MPI_Wtime()
             write(*, '(4X,A,1X,I4,1X,A,F12.3)') "[Solver] Calculationg on rank",rank,&
-                                             'finished! CPU time:', t_end-t_start
+                                             'finished! Wall time:', t_end-t_start
         end if
 
         deallocate(klist_local, counts, displs, ngroups_all)
@@ -326,7 +326,8 @@ end subroutine calculate_band_mpi
 subroutine calculate_eels_mpi(q_list,tag)
     ! q by default: Cartesian
     use ioutils, only: readKPOINTS,writeEELS,writeEELSmatrix
-    use constants, only: f_kpoint,prec,basis_rec,rank,nproc,ncache,nomega,omegalist,timer_cpu,timer_mpi,nbands,eels_mode,iband,write_matrix,f_matrix
+    use constants, only: f_kpoint,prec,basis_rec,rank,nproc,ncache,nomega,omegalist,timer_cpu,timer_mpi,nbands, &
+                         eels_mode,iband,write_matrix,f_matrix
     use utils,only: cross2d,k2cart_list,k2cart_list,k2frac_list
     use eels, only: calculate_IPF_klist,calculate_eels
     real(prec),intent(in) :: q_list(:,:)
@@ -346,7 +347,7 @@ subroutine calculate_eels_mpi(q_list,tag)
     allocate(q_list_frac(nqpts,3),q_list_cart(nqpts,3))
     allocate(counts(nproc),displs(nproc),ngroups_all(nproc))
     if (rank == 0) then
-        if (timer_cpu) call cpu_time(t_start)
+        if (timer_cpu) t_start = MPI_Wtime()
         if (present(tag) .and. tag=='D') then
             q_list_frac = q_list
             call k2cart_list(q_list,q_list_cart)
@@ -367,7 +368,8 @@ subroutine calculate_eels_mpi(q_list,tag)
             case(2)
                 write(*,'(4X,A)') '[EELS] EELS calulation mode is set to 2:interband only'
         end select
-        write(*,"(4X,A,I6,1X,A,I4,1X,A,I4,1X,A)") "[EELS] ",nbands," bands (#",iband(1),"-",iband(2),") will be considered in the calculation."
+        write(*,"(4X,A,I6,1X,A,I4,1X,A,I4,1X,A)") "[EELS] ",nbands," bands (#",iband(1),"-",iband(2), &
+            ") will be considered in the calculation."
         write(*, '(4X,A,I4,1X,A,F5.3,A,F5.3,A)') "[EELS]",nomega,"omega points are set in [",omegalist(1),",",omegalist(nomega),"]"
         ! Output matrix elements if requested
         if (write_matrix) then
@@ -412,7 +414,7 @@ subroutine calculate_eels_mpi(q_list,tag)
     write(*, '(4X,A,I4,1X,A,I4,1X,A,1X,I4,1X,A)') "[EELS] Rank", rank,"calculating", nkpts_local, "kpoints in", ngroups, "groups"
 
     do igroup = 1, maxval(ngroups_all)
-        if (timer_mpi) call cpu_time(t_mpi)
+        if (timer_mpi) t_mpi = MPI_Wtime()
         ! working part
         if (igroup <= ngroups) then
             ! get group kpoints from local 
@@ -441,7 +443,7 @@ subroutine calculate_eels_mpi(q_list,tag)
         if (allocated(IPF_group)) deallocate(IPF_group)
 
         if (timer_mpi .and. igroup <= ngroups) then
-            call cpu_time(t_end)
+            t_end = MPI_Wtime()
             write(*, '(4X,A,1X,I4,1X,A,I3,A,I3,1X,A,F12.3)') &
                 "[EELS] Rank", rank, "group", igroup, "/", ngroups, &
                 "finished! Time:", t_end - t_mpi
@@ -462,10 +464,10 @@ subroutine calculate_eels_mpi(q_list,tag)
 
     if (rank == 0) then
         call calculate_eels(IPF*dS,q_list_cart,eloss)
-        write(*,"(A,$)") "[Main] EELS calculation finished!"
+        write(*,"(A)", advance='no') "[Main] EELS calculation finished!"
         if (timer_cpu) then
-            call cpu_time(t_end)
-            write(*,"(1X,A,F12.3)") 'CPU time:', t_end-t_start
+            t_end = MPI_Wtime()
+            write(*,"(1X,A,F12.3)") 'Wall time:', t_end-t_start
         else 
             write(*,*)
         end if
@@ -564,7 +566,7 @@ end subroutine calculate_eels_mpi
         real(prec), intent(out), allocatable :: dos(:)
 
         integer :: nkpts,nkpts_local,ik_start,ik_end
-        real :: t_start,t_end, t_mpi
+        real(8) :: t_start,t_end, t_mpi
         integer,allocatable :: counts(:), displs(:), ngroups_all(:)
         real(prec), allocatable :: eig_group(:,:)
         real(prec), allocatable :: klist_local(:,:), klist_group(:,:)
@@ -603,14 +605,14 @@ end subroutine calculate_eels_mpi
             dos = 0.0_prec
         end if
 
-        call cpu_time(t_start)
+        t_start = MPI_Wtime()
 
         ngroups = ngroups_all(rank+1)
         maxgroups = maxval(ngroups_all)
         cache_size = get_cache_size()
 
         do igroup = 1, maxgroups
-            if (timer_mpi) call cpu_time(t_mpi)
+            if (timer_mpi) t_mpi = MPI_Wtime()
             if (igroup <= ngroups) then
                 group_start = (igroup - 1) * cache_size + 1
                 group_end = min(igroup * cache_size, nkpts_local)
@@ -633,10 +635,10 @@ end subroutine calculate_eels_mpi
             end if
 
             if (timer_mpi .and. igroup <= ngroups) then
-                call cpu_time(t_end)
+                t_end = MPI_Wtime()
                 write(*, '(4X,A,1X,I4,1X,A,I3,A,I3,1X,A,F12.3)') &
                     "[DOS] Rank", rank, "group", igroup, "/", ngroups, &
-                    "finished! CPU time:", t_end-t_mpi
+                    "finished! Wall time:", t_end-t_mpi
             end if
         end do
 
@@ -650,9 +652,9 @@ end subroutine calculate_eels_mpi
         end if
 
         if (timer_cpu)  then
-            call cpu_time(t_end)
+            t_end = MPI_Wtime()
             write(*, '(4X,A,1X,I4,1X,A,F12.3)') "[DOS] Calculationg on rank",rank,&
-                                             'finished! CPU time:', t_end-t_start
+                                             'finished! Wall time:', t_end-t_start
         end if
 
         deallocate(klist_local, counts, displs, ngroups_all, dos_local)

@@ -4,6 +4,7 @@ module solver
 contains
 
 subroutine compute_eig(Hk, eig, wavef)
+    use mpi_f08, only: MPI_Wtime
     use constants, only: rank, prec, timer_debug, iband, nbands, nions
     implicit none
     complex(prec), intent(inout) :: Hk(:,:)
@@ -14,9 +15,9 @@ subroutine compute_eig(Hk, eig, wavef)
     complex(8), allocatable :: work8(:), z(:,:)
     real(8), allocatable :: rwork8(:)
     integer, allocatable :: iwork(:), isuppz(:)
-    real :: t_start, t_end
+    real(8) :: t_start, t_end
 
-    if (timer_debug) call cpu_time(t_start)
+    if (timer_debug) t_start = MPI_Wtime()
 
     if (present(wavef)) then
         jobz = 'V'
@@ -39,7 +40,7 @@ subroutine compute_eig(Hk, eig, wavef)
     end if
     
     if (timer_debug) then
-        call cpu_time(t_end)
+        t_end = MPI_Wtime()
         write(*,"(12X,A,I4,1X,A,F8.3)") "[Eig] Rank", rank, "Call ZHEEVR finished!  Time cost (s): ", t_end-t_start
     end if
 

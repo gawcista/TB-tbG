@@ -30,8 +30,9 @@ contains
         end if
 
         open(unit=unit, file=fin, status="old")
-            do while (.not. eof(unit))
-                read(unit,("(A)")) line
+            do
+                read(unit,"(A)",iostat=io) line
+                if (io /= 0) exit
                 read(line,*,iostat=io) key
                 if (.not. isComment(key(1:1))) then
                     select case (key)

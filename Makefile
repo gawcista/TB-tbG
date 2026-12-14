@@ -65,9 +65,9 @@ clean:
 .PHONY: all clean
 
 # Dependencies (simplified - in practice should be generated automatically)
-# Rule to generate .mod files (they are created when compiling .o files)
-$(BUILDDIR)/%.mod: $(SRCDIR)/%.f90
-	@touch $@
+# A .mod file is produced by compiling the corresponding .o file
+$(BUILDDIR)/%.mod: $(BUILDDIR)/%.o
+	@true
 
 # constants.f90 is independent
 $(BUILDDIR)/constants.o: $(SRCDIR)/constants.f90
@@ -86,7 +86,7 @@ $(BUILDDIR)/utils.o: $(SRCDIR)/utils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/i
 $(BUILDDIR)/parser.o: $(SRCDIR)/parser.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod
 $(BUILDDIR)/tbmodel.o: $(SRCDIR)/tbmodel.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod
 $(BUILDDIR)/eels.o: $(SRCDIR)/eels.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/interface.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod $(BUILDDIR)/solver.mod
-$(BUILDDIR)/ioutils.o: $(SRCDIR)/ioutils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod
+$(BUILDDIR)/ioutils.o: $(SRCDIR)/ioutils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/eels.mod
 $(BUILDDIR)/solver.o: $(SRCDIR)/solver.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/interface.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod
 $(BUILDDIR)/mpi_solver.o: $(SRCDIR)/mpi_solver.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod $(BUILDDIR)/solver.mod $(BUILDDIR)/eels.mod $(BUILDDIR)/parser.mod $(BUILDDIR)/ioutils.mod
 

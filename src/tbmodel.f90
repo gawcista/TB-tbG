@@ -126,7 +126,7 @@ contains
         integer :: npaths,i,j,nkpts
         real(prec) :: cumulative_distance,k_frac(3),k_cart(3)
 
-        write(*,"(A,1X,$)") "[Main] Generating k-point path ..."
+        write(*,"(A,1X)", advance='no') "[Main] Generating k-point path ..."
 
         cumulative_distance = 0.0_prec
         npaths = size(paths,1)
