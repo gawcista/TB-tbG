@@ -107,6 +107,8 @@ contains
                             read(line,*,iostat=io) tmp,gamma1
                         case('TB_D0')
                             read(line,*,iostat=io) tmp,d0
+                        case('TB_RCUT')
+                            read(line,*,iostat=io) tmp,r_neighbor
                     end select
                                  
                 end if

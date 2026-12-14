@@ -50,7 +50,7 @@ The code is written in modern Fortran with modular design, separating physical m
 ## 3. Quick‑Start Usage
 
 ### Preparing Input Files
-1. **Structure file**: Provide a VASP‑format `POSCAR` file (default name `cont.vasp`). It must contain the lattice vectors and atomic positions of the twisted bilayer graphene system.
+1. **Structure file**: Provide a VASP‑format `POSCAR` file (default name `cont.vasp`). It must contain the lattice vectors and atomic positions of the twisted bilayer graphene system. The first two lattice vectors must span the plane; the third direction is treated as non-periodic.
 
 2. **Input configuration**: Create an `input.in` file in the same directory. See Section 4 for a detailed description of all available keywords.
 
@@ -145,6 +145,25 @@ All keywords are read by the parser in `src/parser.f90`. Lines starting with `!`
 | **TB_GAMMA0** | `<value>` | Intralayer nearest-neighbor hopping parameter in eV (default: 2.7). |
 | **TB_GAMMA1** | `<value>` | Interlayer coupling parameter in eV (default: 0.48). |
 | **TB_D0** | `<value>` | Interlayer distance parameter in Angstrom used in the interlayer hopping decay (default: 3.380180130823483). |
+| **TB_RCUT** | `<value>` | Truncation radius in Angstrom of the neighbor list used to build the Hamiltonian (default: 10.0). Must be positive. See [Neighbor list](#neighbor-list). |
+
+### Neighbor list
+
+The hoppings do not depend on k, so they are evaluated once at start-up. For every atom the program collects all atoms closer than `TB_RCUT`, including periodic images along the two in-plane lattice vectors, and stores the hopping together with the displacement vector. Each H(k) is then assembled from this list.
+
+Because periodic images are included, the unit cell can be of any size: a primitive monolayer or AB-bilayer cell gives the same bands as its supercell, and no supercell needs to be built by hand.
+
+The hopping decays exponentially and is damped further by the smooth cutoff at 2.5 a0 = 6.17 Angstrom, so the truncation error falls quickly with `TB_RCUT`. Measured on the 5.086 degree cell (508 atoms) against the untruncated result:
+
+| `TB_RCUT` (Angstrom) | Neighbors per atom | Max. band-energy error (eV) |
+|---|---|---|
+| 6 | 68 | 1.1e-3 |
+| 7 | 101 | 4.5e-6 |
+| 8 | 140 | 7.2e-9 |
+| 9 | 184 | 1.4e-11 |
+| 10 (default) | 228 | 4e-14 (round-off) |
+
+The default of 10 Angstrom reproduces the untruncated bands to round-off. With the dense eigensolver the diagonalization dominates the run time, so a smaller radius saves almost nothing; 8 Angstrom is a reasonable choice only if the sparsity of H matters.
 
 ### KPOINTS formats
 

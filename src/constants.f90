@@ -21,6 +21,7 @@ module constants
     real(prec), public :: d0 = 3.380180130823483_prec ! layer distance (AA)
     real(prec), parameter :: l_c = 0.265_prec ! cutoff ratio (AA)
     real(prec), parameter :: r_c = a0*2.5_prec ! cutoff distance
+    real(prec), public :: r_neighbor = 10.0_prec ! neighbor-list truncation radius (AA)
     ! geometric parameters (plasmon)
     logical :: calc_iqr
     real(prec) :: delta ! broadening

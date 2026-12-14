@@ -26,7 +26,7 @@ contains
     end subroutine init_mpi
 
     subroutine init_POSCAR_mpi(filename)
-        use constants, only: rank,nions,nbands,iband,basis,basis_rec,position_frac,position_cart,f_poscar,timer_mpi
+        use constants, only: rank,nions,nbands,iband,basis,basis_rec,position_frac,position_cart,f_poscar,timer_mpi,model_type
         use ioutils, only: parsePOSCAR
         integer :: ierr
         character(len=*), intent(in), optional :: filename
@@ -65,6 +65,8 @@ contains
             call cpu_time(t_end)
             write(*, '(A,1X,F12.3)') "Done! Time elapsed (s): ", t_end - t_start
         end if
+
+        if (model_type == 'tbg') call build_neighbor_list()
 
     end subroutine init_POSCAR_mpi
 
