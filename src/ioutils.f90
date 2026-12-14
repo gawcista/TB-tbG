@@ -106,7 +106,7 @@ contains
 
     end subroutine parsePOSCAR
 
-    subroutine readKPOINTS(filename,klist_frac)
+    subroutine readKPOINTS(filename,klist_frac,kmode)
         use constants, only:prec,f_kpoint
         type :: node
             real(prec) :: data(3)
@@ -114,6 +114,8 @@ contains
         end type node
         character(len=64), optional, intent(in):: filename
         real(prec), allocatable,optional, intent(out) :: klist_frac(:,:)
+        character(len=1), optional, intent(out) :: kmode ! M: uniform mesh, L: line mode, E: explicit list
+        character(len=1) :: kmode_local
         character(len=64) :: fin,mode,tag
         character(len=128) :: line
         integer :: i,io,unit,nk(3),nkpts
@@ -134,6 +136,7 @@ contains
             read(unit, *) nk(1)
             if (nk(1) == 0) then
                 ! determine k-mesh automatically
+                kmode_local = 'M'
                 read(unit, '(A)') mode
                 read(unit, *) nk
                 if (mode(1:1)=='G' .or. mode(1:1)=='g') then
@@ -143,7 +146,9 @@ contains
                 end if
             else 
                 read(unit, '(A)') mode
+                mode = adjustl(mode)
                 if (mode(1:1)=='L' .or. mode(1:1)=='l') then
+                    kmode_local = 'L'
                     nk_path = nk(1)
                     read(unit, '(A)') tag
                     nullify(head)
@@ -158,6 +163,19 @@ contains
                         head => current
                         nkpts = nkpts + 1
                         
+                    end do
+                else
+                    ! explicit list of nk(1) k-points; a fourth column (weight) is ignored
+                    kmode_local = 'E'
+                    allocate(klist_frac(nk(1), 3))
+                    i = 0
+                    do while (i < nk(1))
+                        read(unit, '(A)', iostat=io) line
+                        if (io /= 0) error stop "[IO] KPOINTS file lists fewer k-points than declared"
+                        if (len_trim(line)==0) cycle
+                        i = i + 1
+                        read(line,*) klist_frac(i,:)
+                        if (scan(mode(1:1),'CcKk') > 0) klist_frac(i,:) = k2frac(klist_frac(i,:))
                     end do
                 end if
             end if 
@@ -177,6 +195,8 @@ contains
                 deallocate(current)
             end do
         end if
+
+        if (present(kmode)) kmode = kmode_local
 
     end subroutine readKPOINTS
 
@@ -399,5 +419,65 @@ contains
         t_end = MPI_Wtime()
         write(*, '(A,1X,F8.3,A)') "[IO] Done! Time elapsed (s): ", t_end - t_start
     end subroutine writeDOS
+
+    subroutine writeWavef(klist_frac, eig, wavef)
+        ! eigenvectors of H(k) in the atomic gauge, one block per state
+        use constants, only: prec, f_wavef, iband, nions
+        real(prec), intent(in) :: klist_frac(:,:), eig(:,:)
+        complex(prec), intent(in) :: wavef(:,:,:)  ! (nions, nbands, nkpts)
+        integer :: unit, ik, ib, i
+        real(8) :: t_start, t_end
+
+        t_start = MPI_Wtime()
+        write(*,'(A,1X,A,1X)', advance='no') "[IO] Writing eigenvectors to file:", trim(f_wavef)
+
+        unit = 600
+        open(unit, file=f_wavef, status='replace', action='write')
+            write(unit,'(A)') "# TB-tbG eigenvectors (atomic gauge)"
+            write(unit,'(A,I0,A,I0,A,I0,1X,I0)') "# nkpts = ", size(wavef,3), "  norbitals = ", nions, &
+                "  bands = ", iband(1), iband(2)
+            write(unit,'(A)') "# per state: '# k <index> <k1 k2 k3 (fractional)> band <index> <energy (eV)>', " // &
+                "then Re and Im of each coefficient"
+            do ik = 1, size(wavef,3)
+                do ib = 1, size(wavef,2)
+                    write(unit,'(A,I0,3(1X,F16.12),A,I0,1X,ES23.15E3)') "# k ", ik, klist_frac(ik,:), &
+                        " band ", ib+iband(1)-1, eig(ib,ik)
+                    do i = 1, nions
+                        write(unit,'(2ES24.15E3)') real(wavef(i,ib,ik),prec), aimag(wavef(i,ib,ik))
+                    end do
+                end do
+            end do
+        close(unit)
+
+        t_end = MPI_Wtime()
+        write(*, '(A,1X,F8.3)') "Done! Time elapsed (s): ", t_end - t_start
+    end subroutine writeWavef
+
+    subroutine writeHR()
+        ! real-space Hamiltonian: the neighbor list from which H(k) is assembled
+        use constants, only: prec, nions, position_frac, onsite, r_neighbor, f_hr
+        use tbmodel, only: nb_ptr, nb_col, nb_dfrac, nb_t
+        integer :: unit, i, j, p, n(2)
+
+        write(*,'(A,1X,A)') "[IO] Writing real-space Hamiltonian to file:", trim(f_hr)
+
+        unit = 700
+        open(unit, file=f_hr, status='replace', action='write')
+            write(unit,'(A)') "# TB-tbG real-space Hamiltonian (model tbg)"
+            write(unit,'(A,I0)') "# norbitals = ", nions
+            write(unit,'(A,ES23.15E3)') "# onsite (eV) = ", onsite
+            write(unit,'(A,F12.6)') "# rcut (A) = ", r_neighbor
+            write(unit,'(A,I0)') "# nhop = ", size(nb_t)
+            write(unit,'(A)') "# each pair is listed once with i <= j; H_ji(k) = conjg(H_ij(k))"
+            write(unit,'(A)') "# columns: i j n1 n2 d1 d2 d3 t(eV), with d = tau_j + n1*a1 + n2*a2 - tau_i (fractional)"
+            do i = 1, nions
+                do p = nb_ptr(i), nb_ptr(i+1)-1
+                    j = nb_col(p)
+                    n = nint(nb_dfrac(1:2,p) - (position_frac(j,1:2) - position_frac(i,1:2)))
+                    write(unit,'(2I8,2I5,3F20.15,ES24.15E3)') i, j, n, nb_dfrac(:,p), nb_t(p)
+                end do
+            end do
+        close(unit)
+    end subroutine writeHR
 
 end module ioutils

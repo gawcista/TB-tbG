@@ -61,3 +61,7 @@ CLAUDE.md
 # Dependency files
 *.d
 *.d.*
+
+# Python bytecode
+__pycache__/
+*.pyc

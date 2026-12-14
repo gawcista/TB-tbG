@@ -26,8 +26,9 @@ contains
     end subroutine init_mpi
 
     subroutine init_POSCAR_mpi(filename)
-        use constants, only: rank,nions,nbands,iband,basis,basis_rec,position_frac,position_cart,f_poscar,timer_mpi,model_type
-        use ioutils, only: parsePOSCAR
+        use constants, only: rank,nions,nbands,iband,basis,basis_rec,position_frac,position_cart,f_poscar,timer_mpi, &
+                             model_type,write_hr
+        use ioutils, only: parsePOSCAR,writeHR
         integer :: ierr
         character(len=*), intent(in), optional :: filename
         real(8) :: t_start,t_end
@@ -66,7 +67,10 @@ contains
             write(*, '(A,1X,F12.3)') "Done! Time elapsed (s): ", t_end - t_start
         end if
 
-        if (model_type == 'tbg') call build_neighbor_list()
+        if (model_type == 'tbg') then
+            call build_neighbor_list()
+            if (rank == 0 .and. write_hr) call writeHR()
+        end if
 
     end subroutine init_POSCAR_mpi
 
@@ -276,37 +280,54 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
 end subroutine calculate_klist_mpi
 
 subroutine calculate_band_mpi(kpath, nk)
-    use constants, only: prec,kpath_default,rank,kpt_select,f_kpoint,nk_path
-    use ioutils, only: readKPOINTS,writeBand,writeLabels
+    use constants, only: prec,kpath_default,rank,kpt_select,f_kpoint,nk_path,write_wavef
+    use ioutils, only: readKPOINTS,writeBand,writeLabels,writeWavef
+    use utils, only: k2cart
     real(prec), allocatable, optional:: kpath(:,:,:)
     integer, optional :: nk
     real(prec), allocatable:: paths(:,:,:),klist_frac(:,:),klist_cart(:,:),xlist(:),lable_positions(:),eig(:,:)
     real(prec), allocatable:: klist_tmp(:,:)
     character(len=3), allocatable :: labels(:)
+    complex(prec), allocatable :: wavef(:,:,:)
+    character(len=1) :: kmode
     integer :: ierr,nkpts,nk_local,i,npath
     
     if (rank == 0) then
+        kmode = 'L'
         if (present(kpath)) then
             paths = kpath
         else
             if (kpt_select) then
-                call readKPOINTS(f_kpoint,klist_tmp)
-                npath = size(klist_tmp,1)/2
-                allocate(paths(npath,2,3))
-                do i = 1, npath
-                    paths(i,1,:) = klist_tmp(2*i-1,:)
-                    paths(i,2,:) = klist_tmp(2*i,:)
-                end do
+                call readKPOINTS(f_kpoint,klist_tmp,kmode)
+                if (kmode == 'L') then
+                    npath = size(klist_tmp,1)/2
+                    allocate(paths(npath,2,3))
+                    do i = 1, npath
+                        paths(i,1,:) = klist_tmp(2*i-1,:)
+                        paths(i,2,:) = klist_tmp(2*i,:)
+                    end do
+                end if
             else
                 call kpath_default(paths)
             end if
         end if
-        if (present(nk)) then 
-            nk_local = nk
-        else 
-            nk_local = nk_path
+        if (kmode == 'L') then
+            if (present(nk)) then 
+                nk_local = nk
+            else 
+                nk_local = nk_path
+            end if
+            call generate_kpath(paths, nk_local, klist_frac, klist_cart, xlist, labels, lable_positions)
+        else
+            ! explicit list or mesh: use the k-points as given
+            klist_frac = klist_tmp
+            allocate(xlist(size(klist_frac,1)))
+            xlist(1) = 0.0_prec
+            do i = 2, size(klist_frac,1)
+                xlist(i) = xlist(i-1) + norm2(k2cart(klist_frac(i,:) - klist_frac(i-1,:)))
+            end do
+            write(*,"(A,I6,1X,A)") "[Main] Using", size(klist_frac,1), "k-points listed in FKPOINTS."
         end if
-        call generate_kpath(paths, nk_local, klist_frac, klist_cart, xlist, labels, lable_positions)
         nkpts = size(klist_frac,1)
     end if
 
@@ -315,11 +336,16 @@ subroutine calculate_band_mpi(kpath, nk)
     if ( .not. allocated(klist_frac)) allocate(klist_frac(nkpts,3))
     call MPI_Bcast(klist_frac, nkpts*3, MPI_DOUBLE_PRECISION, 0, MPI_COMM_WORLD, ierr)
 
-    call calculate_klist_mpi(klist_frac,eig)
+    if (write_wavef) then
+        call calculate_klist_mpi(klist_frac,eig,wavef)
+    else
+        call calculate_klist_mpi(klist_frac,eig)
+    end if
 
     if (rank == 0) then
         call writeBand(xlist, eig)
-        call writeLabels(labels, lable_positions)
+        if (kmode == 'L') call writeLabels(labels, lable_positions)
+        if (write_wavef) call writeWavef(klist_frac, eig, wavef)
     end if
 end subroutine calculate_band_mpi
 
@@ -338,6 +364,7 @@ subroutine calculate_eels_mpi(q_list,tag)
     integer :: nkpts,nqpts,nkpts_local,ik_start,ik_end,ngroups,ierr
     integer :: igroup,group_start,group_end,group_size
     integer :: cache_size
+    character(len=1) :: kmode
     complex(prec),allocatable :: IPF(:,:),IPF_local(:,:),IPF_group(:,:)
     real(prec) :: dS,t_start,t_end,t_mpi
     complex(prec), allocatable :: matrix_contrib_local(:,:,:,:), matrix_contrib_global(:,:,:,:)
@@ -355,7 +382,11 @@ subroutine calculate_eels_mpi(q_list,tag)
             call k2frac_list(q_list,q_list_frac)
             q_list_cart = q_list
         end if
-        call readKPOINTS(f_kpoint,klist)
+        call readKPOINTS(f_kpoint,klist,kmode)
+        if (kmode /= 'M') then
+            write(*,"(A)") "[EELS] Error: FKPOINTS must define a uniform mesh"
+            call MPI_Abort(MPI_COMM_WORLD, 1, ierr)
+        end if
         nkpts = size(klist,1)
         dS = cross2d(basis_rec(1,:),basis_rec(2,:))/nkpts
         call calculate_workload(nkpts,nproc,counts,displs,ngroups_all)

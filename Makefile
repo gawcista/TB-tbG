@@ -86,7 +86,7 @@ $(BUILDDIR)/utils.o: $(SRCDIR)/utils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/i
 $(BUILDDIR)/parser.o: $(SRCDIR)/parser.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod
 $(BUILDDIR)/tbmodel.o: $(SRCDIR)/tbmodel.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod
 $(BUILDDIR)/eels.o: $(SRCDIR)/eels.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/interface.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod $(BUILDDIR)/solver.mod
-$(BUILDDIR)/ioutils.o: $(SRCDIR)/ioutils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/eels.mod
+$(BUILDDIR)/ioutils.o: $(SRCDIR)/ioutils.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/eels.mod $(BUILDDIR)/tbmodel.mod
 $(BUILDDIR)/solver.o: $(SRCDIR)/solver.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/interface.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod
 $(BUILDDIR)/mpi_solver.o: $(SRCDIR)/mpi_solver.f90 $(BUILDDIR)/constants.mod $(BUILDDIR)/types.mod $(BUILDDIR)/utils.mod $(BUILDDIR)/tbmodel.mod $(BUILDDIR)/solver.mod $(BUILDDIR)/eels.mod $(BUILDDIR)/parser.mod $(BUILDDIR)/ioutils.mod
 

@@ -100,6 +100,14 @@ contains
                             read(line,*,iostat=io) tmp,model_type
                         case('WRITEM')
                             read(line,*,iostat=io) tmp,write_matrix      
+                        case('WRITEW')
+                            read(line,*,iostat=io) tmp,write_wavef
+                        case('FWAVEF')
+                            read(line,*,iostat=io) tmp,f_wavef
+                        case('WRITEH')
+                            read(line,*,iostat=io) tmp,write_hr
+                        case('FHR')
+                            read(line,*,iostat=io) tmp,f_hr
                         case('TB_EPSILON')
                             read(line,*,iostat=io) tmp,epsilon_r
                         case('TB_ONSITE')

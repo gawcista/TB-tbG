@@ -36,6 +36,7 @@ module constants
     logical :: job_band
     logical :: write_band
     logical :: write_matrix
+    logical :: write_wavef
     character(len=3) :: model_type
     character(len=64) :: f_input
     character(len=64) :: f_poscar
@@ -43,6 +44,8 @@ module constants
     character(len=64) :: f_kpoint
     character(len=64) :: f_wannier
     character(len=64) :: f_matrix
+    character(len=64) :: f_wavef
+    character(len=64) :: f_hr
     character(len=64) :: f_eels
     character(len=64) :: f_dos
     character(len=1) :: q_tag,job_type
@@ -61,11 +64,14 @@ contains
         job_band = .false.
         write_band = .false.
         write_matrix = .false.
+        write_wavef = .false.
         f_input='input.in'
         f_poscar='cont.vasp'
         f_eig='tb_band.dat'
         f_kpoint='KPOINTS'
         f_matrix='tb_eels.mat'
+        f_wavef='tb_wavef.dat'
+        f_hr='tb_hr.dat'
         f_eels='tb_eels.dat'
         f_dos='tb_dos.dat'
         nk_path = 10
