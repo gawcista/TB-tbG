@@ -19,7 +19,8 @@ contains
     subroutine input_parser(filename)
         use utils, only: generate_kline
         character(len=64), intent(in), optional:: filename
-        character(len=64) :: fin,line,key,tmp
+        character(len=64) :: fin,key,tmp
+        character(len=512) :: line
         integer :: nqpts,io,unit=101
         real(8) :: omega_i,omega_f,q_start(3),q_end(3)
         
@@ -33,6 +34,7 @@ contains
             do
                 read(unit,"(A)",iostat=io) line
                 if (io /= 0) exit
+                if (len_trim(line) == 0) cycle
                 read(line,*,iostat=io) key
                 if (.not. isComment(key(1:1))) then
                     select case (key)
@@ -111,6 +113,10 @@ contains
                         case('TB_RCUT')
                             read(line,*,iostat=io) tmp,r_neighbor
                     end select
+                    if (io /= 0) then
+                        if (rank == 0) write(*,'(A)') "[Input] Error: cannot parse line: "//trim(line)
+                        error stop 1
+                    end if
                                  
                 end if
             end do
