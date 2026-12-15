@@ -3,6 +3,10 @@
 FC = mpiifx
 FFLAGS = -O2 -qmkl -qopenmp -module build -Ibuild -xHost
 LDFLAGS = -qmkl -qopenmp
+# let the executable find MKL where the environment leaves it out of LD_LIBRARY_PATH
+ifdef MKLROOT
+LDFLAGS += -Wl,-rpath,$(MKLROOT)/lib/intel64
+endif
 
 # Target executable
 TARGET = tbsolver

@@ -24,14 +24,9 @@ Default settings in the Makefile:
 
 - Compiler: `mpiifx`
 - Flags: `-O2 -qmkl -qopenmp -module build -Ibuild -xHost`
+- Link: `-qmkl -qopenmp`, plus `-Wl,-rpath,$MKLROOT/lib/intel64` when `MKLROOT` is set. The executable then finds MKL on clusters whose modules leave it out of `LD_LIBRARY_PATH` (the MPCDF systems, for example).
 
 The source is standard Fortran 2018 (checked with `ifx -stand f18`) and uses the `mpi_f08` interface. To build with another compiler, pass `FC`, `FFLAGS` and `LDFLAGS` on the `make` command line and link a LAPACK/BLAS library.
-
-On clusters whose modules leave MKL out of `LD_LIBRARY_PATH` (the MPCDF systems, for example), record the library path in the executable:
-
-```bash
-make LDFLAGS="-qmkl -qopenmp -Wl,-rpath,$MKLROOT/lib/intel64"
-```
 
 ## 2. Running
 
