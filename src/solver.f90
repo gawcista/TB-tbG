@@ -3,6 +3,14 @@ module solver
 
 contains
 
+    pure function eig_range(jobz) result(range)
+        ! MKL takes its fast reduction only for the full spectrum without eigenvectors,
+        ! so eigenvalue-only calls compute all of them and the caller keeps iband(1):iband(2)
+        character(len=1), intent(in) :: jobz
+        character(len=1) :: range
+        range = merge('A', 'I', jobz == 'N')
+    end function eig_range
+
 subroutine compute_eig(Hk, eig, wavef)
     use mpi_f08, only: MPI_Wtime
     use constants, only: rank, prec, timer_debug, iband, nbands, nions
@@ -63,7 +71,7 @@ end subroutine compute_eig
         integer :: iworkq(1)
         integer :: info, m, lwork, lrwork, liwork
 
-        allocate(Htmp(nions,nions), eig_tmp(nbands), isuppz(2*nbands))
+        allocate(Htmp(nions,nions), eig_tmp(nions), isuppz(2*nions))
         Htmp = (0.0_prec, 0.0_prec)
         if (jobz == 'V') then
             allocate(z(nions, nbands))
@@ -78,7 +86,7 @@ end subroutine compute_eig
         lrwork = -1
         liwork = -1
 
-        call zheevr(jobz, 'I', 'U', nions, Htmp, max(1, nions), vl, vu, iband(1), iband(2), abstol, &
+        call zheevr(jobz, eig_range(jobz), 'U', nions, Htmp, max(1, nions), vl, vu, iband(1), iband(2), abstol, &
                     m, eig_tmp, z, size(z,1), isuppz, workq, lwork, rworkq, lrwork, &
                     iworkq, liwork, info)
 
@@ -101,19 +109,25 @@ end subroutine compute_eig
         integer, intent(inout) :: iwork(:), isuppz(:)
         complex(prec), intent(out), optional :: wavef(:,:)
 
-        real(8) :: vl, vu, abstol
+        real(8) :: vl, vu, abstol, w(nions)
         integer :: info, m
 
         abstol = 0.0_8
         vl = 0.0_8
         vu = 0.0_8
 
-        call zheevr(jobz, 'I', 'U', nions, Hk, max(1, nions), vl, vu, iband(1), iband(2), abstol, &
-                    m, eig, z, size(z,1), isuppz, work8, size(work8), rwork8, size(rwork8), &
+        call zheevr(jobz, eig_range(jobz), 'U', nions, Hk, max(1, nions), vl, vu, iband(1), iband(2), abstol, &
+                    m, w, z, size(z,1), isuppz, work8, size(work8), rwork8, size(rwork8), &
                     iwork, size(iwork), info)
 
         if (info /= 0) then
             write(*,*) "[Error] Call ZHEEVR failed with info =", info
+        end if
+
+        if (jobz == 'N') then
+            eig(1:nbands) = w(iband(1):iband(2))
+        else
+            eig(1:nbands) = w(1:nbands)
         end if
 
         if (present(wavef)) then
@@ -164,14 +178,15 @@ end subroutine compute_eig
 
         nkpts = size(klist,1)
         allocate(kpoints(nkpts,3))
-        if (present(tag) .and. tag == 'C') then
-            call k2frac_list(klist,kpoints)
-        else 
-            kpoints = klist
+        kpoints = klist
+        if (present(tag)) then
+            if (tag == 'C') call k2frac_list(klist,kpoints)
         end if
 
         if (.not. allocated(eig)) allocate(eig(nbands,nkpts))
-        if (present(wavef) .and. .not. allocated(wavef)) allocate(wavef(nions,nbands,nkpts))
+        if (present(wavef)) then
+            if (.not. allocated(wavef)) allocate(wavef(nions,nbands,nkpts))
+        end if
 
         if (present(wavef)) then
             jobz = 'V'

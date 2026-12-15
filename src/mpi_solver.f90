@@ -163,11 +163,10 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
         ik_start = displs(rank+1) + 1
         ik_end = ik_start + nkpts_local - 1
 
-        if (.not. present(tag) .or. tag == 'D') then
-            klist_local = klist(ik_start:ik_end,:)
-        else
-            allocate(klist_local(nkpts_local,3))
-            call k2frac_list(klist(ik_start:ik_end,:),klist_local)
+        allocate(klist_local(nkpts_local,3))
+        klist_local = klist(ik_start:ik_end,:)
+        if (present(tag)) then
+            if (tag /= 'D') call k2frac_list(klist(ik_start:ik_end,:),klist_local)
         end if
         write(*, '(4X,A,1X,I4,1X,A,I4)') "[Solver]", nkpts_local, "k-points was assigned to rank", rank
 
