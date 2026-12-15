@@ -34,11 +34,17 @@ mpirun -n 4 ./tbsolver              # reads input.in
 mpirun -n 4 ./tbsolver input.dos    # reads the named input file
 ```
 
-k-points are distributed over MPI ranks. Each rank diagonalizes with threaded MKL, so set the thread count to match the cores available per rank, for example for a pure MPI run:
+k-points are distributed over MPI ranks, and each rank diagonalizes with threaded MKL. Choose ranks × threads to fill the node, for example on a node with 2 × 20 cores:
 
 ```bash
-export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+export I_MPI_PIN_DOMAIN=omp       # Intel MPI: one block of OMP_NUM_THREADS cores per rank
+mpirun -n 10 ./tbsolver           # 10 ranks x 4 threads
 ```
+
+- Use as many ranks as there are k-points, up to the memory limit (Section 8), and give the remaining cores to each rank as threads. For cells of a few thousand atoms, 1 to 4 threads per rank are fastest.
+- Choose a thread count that divides the number of cores per socket (1, 2, 4, 5, 10 or 20 for a 20-core socket). Intel MPI then pins every rank to its own set of cores on one socket.
+- Run at least one rank per socket.
 
 A run needs three files:
 
@@ -320,7 +326,9 @@ The output lists, for every k-point of the run, the band pair and the real part,
 
 ## 8. Performance and memory
 
-- Run time is set by the dense diagonalization (LAPACK `zheevr`), which scales as $N^3$ in the number of atoms $N$: about 2 minutes per k-point for the 1.085° cell (11164 atoms) on 16 cores. The neighbor list for that cell is built once in about 2 s.
+- Run time is set by the dense diagonalization (LAPACK `zheevr`), which scales as $N^3$ in the number of atoms $N$. For the 1.085° cell (11164 atoms), one diagonalization on 20 cores of a Xeon Gold 6148 node takes 14 s for eigenvalues and 49 s with eigenvectors. The neighbor list for that cell is built once in about 2 s.
+- Band and DOS jobs compute eigenvalues only, and cost the same with or without `IBAND`: the full spectrum is computed and `IBAND` selects the bands that are kept. EELS and `WRITEW` compute eigenvectors, for the `IBAND` range only.
+- A node of 40 such cores computes the eigenvalues of the 11164-atom cell at 40 k-points in 266 s with 10 ranks × 4 threads. Layouts from 40 × 1 to 2 × 20 are within 25% of this. For a 3268-atom cell, 80 k-points take 18 s with 40 × 1 or 20 × 2 and 37 s with 2 × 20.
 - Each rank holds one dense Hamiltonian of $16 N^2$ bytes (2.0 GB for 11164 atoms) plus the LAPACK workspace.
 - EELS stores eigenvectors for `NCACHE` k-points at $\mathbf{k}$ and at $\mathbf{k}+\mathbf{q}$: 2 × 16 × N × nbands × `NCACHE` bytes per rank. `IBAND` keeps this small.
 - With `WRITEW`, rank 0 collects the eigenvectors of all k-points (16 × N × nbands × nk bytes) and writes about 49 bytes per coefficient. `tb_hr.dat` takes about 110 bytes per hopping (6.4 MB for 508 atoms).
