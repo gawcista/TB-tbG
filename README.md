@@ -27,12 +27,20 @@ Default settings in the Makefile:
 
 The source is standard Fortran 2018 (checked with `ifx -stand f18`) and uses the `mpi_f08` interface. To build with another compiler, pass `FC`, `FFLAGS` and `LDFLAGS` on the `make` command line and link a LAPACK/BLAS library.
 
+On clusters whose modules leave MKL out of `LD_LIBRARY_PATH` (the MPCDF systems, for example), record the library path in the executable:
+
+```bash
+make LDFLAGS="-qmkl -qopenmp -Wl,-rpath,$MKLROOT/lib/intel64"
+```
+
 ## 2. Running
 
 ```bash
 mpirun -n 4 ./tbsolver              # reads input.in
 mpirun -n 4 ./tbsolver input.dos    # reads the named input file
 ```
+
+Under Slurm with Intel MPI, `srun ./tbsolver` replaces `mpirun` where the site requires it.
 
 k-points are distributed over MPI ranks, and each rank diagonalizes with threaded MKL. Choose ranks × threads to fill the node, for example on a node with 2 × 20 cores:
 

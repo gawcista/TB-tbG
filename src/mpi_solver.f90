@@ -144,7 +144,7 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
         real(prec), allocatable :: klist_local(:,:), klist_group(:,:)
         integer :: ngroups, maxgroups, igroup, group_start, group_end, group_size, cache_size
         integer :: i, j
-        type(MPI_Status) :: mpi_status
+        type(MPI_Status) :: status
         integer :: i_nkpts_local, i_ik_start, i_group_start_local, i_group_end_local, i_group_size, i_group_start_global
         real(prec), allocatable :: eig_recv(:,:)
         complex(prec), allocatable :: wavef_recv(:,:,:)
@@ -224,7 +224,7 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
                         
                         allocate(eig_recv(nbands, i_group_size))
                         call MPI_Recv(eig_recv, nbands*i_group_size, MPI_DOUBLE_PRECISION, &
-                                      i, igroup, MPI_COMM_WORLD, mpi_status, ierr)
+                                      i, igroup, MPI_COMM_WORLD, status, ierr)
                         
                         do j = 1, i_group_size
                             eig(:, i_group_start_global + j - 1) = eig_recv(:, j)
@@ -235,7 +235,7 @@ subroutine calculate_klist_mpi(klist,eig,wavef,tag)
                             allocate(wavef_recv(nions, nbands, i_group_size))
                             call MPI_Recv(wavef_recv, nions*nbands*i_group_size, &
                                           MPI_DOUBLE_COMPLEX, i, igroup+nproc, &
-                                          MPI_COMM_WORLD, mpi_status, ierr)
+                                          MPI_COMM_WORLD, status, ierr)
                             
                             do j = 1, i_group_size
                                 wavef(:, :, i_group_start_global + j - 1) = wavef_recv(:, :, j)
@@ -602,7 +602,6 @@ end subroutine calculate_eels_mpi
         real(prec), allocatable :: klist_local(:,:), klist_group(:,:)
         integer :: ngroups, maxgroups, igroup, group_start, group_end, group_size, cache_size
         integer :: i, j, iband
-        type(MPI_Status) :: mpi_status
         integer :: i_nkpts_local, i_ik_start, i_group_start_local, i_group_end_local, i_group_size, i_group_start_global
         real(prec), allocatable :: dos_local(:), dos_recv(:)
         real(prec), allocatable :: eig_recv(:,:)
