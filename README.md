@@ -131,6 +131,8 @@ $$\varepsilon(\mathbf{q},\omega) = 1 - V(q) \chi_0(\mathbf{q},\omega), \qquad V(
 
 $$L(\mathbf{q},\omega) = -\mathrm{Im} \frac{1}{\varepsilon(\mathbf{q},\omega)}$$
 
+$\chi_0$ does not depend on $\varepsilon_r$ and is written next to the loss function, so one run gives the loss function for any dielectric constant: `python tools/eels_epsilon.py tb_eels.dat 3.5` rewrites the file for $\varepsilon_r = 3.5$.
+
 - The factor 2 is the spin degeneracy. Both valleys are included because the sum covers the whole Brillouin zone.
 - The integral is a sum over the uniform k-mesh given in `FKPOINTS`. Choose a mesh spacing well below $q$ to resolve intraband transitions.
 - $C_{in}(\mathbf{k})$ are the eigenvectors of $H(\mathbf{k})$. In the atomic gauge the matrix element of $e^{i\mathbf{q}\cdot\mathbf{r}}$ between point-like orthogonal orbitals is their plain overlap.
@@ -260,7 +262,7 @@ The bands are written in the order of the list, with the accumulated distance be
 | `tb_wavef.dat` (`FWAVEF`) | Three header lines, then one block per state: a line `# k <index> <k1 k2 k3> band <index> <energy>` with the k-point in fractional coordinates, followed by the real and imaginary part of the coefficient on each atom. The eigenvectors are in the atomic gauge of Section 3.1 and orthonormal. |
 | `tb_hr.dat` (`FHR`) | Header lines with the number of orbitals, on-site energy and `TB_RCUT`, then one line per hopping: `i j n1 n2 d1 d2 d3 t`. The atoms are `i` ≤ `j`, `n1 n2` is the lattice translation of atom `j`, `d` the interatomic vector in fractional coordinates, and `t` the hopping in eV. $H(\mathbf{k})$ follows by adding $t e^{2\pi i \mathbf{k}\cdot\mathbf{d}}$ to element $(i,j)$ and its complex conjugate to $(j,i)$; entries with `i` = `j` are added once, and the on-site energy goes on the diagonal. |
 | `tb_dos.dat` (`FDOS`) | Header lines starting with `#`, then energy in eV and DOS. |
-| `tb_eels.dat` (`FEELS`) | One header line with temperature, $\delta$ and Fermi energy, then one block per q separated by blank lines. Columns: $q_x$, $q_y$, $q_z$ in Å⁻¹ (Cartesian), $\omega$ in eV, loss function. |
+| `tb_eels.dat` (`FEELS`) | One header line with temperature, $\delta$ and Fermi energy, then one block per q separated by blank lines. Columns: $q_x$, $q_y$, $q_z$ in Å⁻¹ (Cartesian), $\omega$ in eV, loss function, $\mathrm{Re}\chi_0$ and $\mathrm{Im}\chi_0$ in eV⁻¹Å⁻². The header also records $\varepsilon_r$. |
 | `tb_eels.mat` (`FEMATRIX`) | For each q and $\omega$ a comment line with q, $\omega$ and the total loss, then one line per band pair: band index at $\mathbf{k}+\mathbf{q}$, band index at $\mathbf{k}$, and the loss function of that pair taken alone. The file has nbands² × nω × nq lines; select the bands of interest with `IBAND`. |
 
 ## 7. Examples
@@ -353,6 +355,7 @@ The output lists, for every k-point of the run, the band pair and the real part,
 | `src/mpi_solver.f90` | MPI initialization, work distribution, and the three job drivers. |
 | `src/main.f90` | Main program: initialization and job dispatch. |
 | `tools/compute_g.py` | Frozen-phonon matrix elements from `tb_hr.dat` and `tb_wavef.dat`. |
+| `tools/eels_epsilon.py` | Loss function for another $\varepsilon_r$ from the $\chi_0$ columns of `tb_eels.dat`. |
 
 ## 10. Adding a Hamiltonian model
 

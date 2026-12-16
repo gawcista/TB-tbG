@@ -279,9 +279,11 @@ contains
         close(unit)
     end subroutine writeLabels
 
-    subroutine writeEELS(q_list_cart,omega,eloss,filename)
-        use constants, only: nomega,temperature,delta,efermi,f_eels
+    subroutine writeEELS(q_list_cart,omega,eloss,chi0,filename)
+        ! chi0 is independent of epsilon_r: loss = -Im[1/(1 - e^2/(2 eps0 eps_r q) * chi0)]
+        use constants, only: nomega,temperature,delta,efermi,f_eels,epsilon_r
         real(prec), intent(in) :: q_list_cart(:,:),omega(:),eloss(:,:)
+        complex(prec), intent(in) :: chi0(:,:)
         character(len=64), intent(in), optional :: filename
         character(len=64) :: fout
         integer :: unit,iomega,iq,nqpts
@@ -296,10 +298,12 @@ contains
         write(*,"(A,1X,A)") "[IO] Wrinting EELS data to file:",trim(fout)
         
         open(unit, file=fout, status='replace', action='write')
-            write(unit,"(A,F8.4,A,F8.4,A,F8.4,A,I8)") "# T=",temperature,"; delta=",delta*1000," meV; E-fermi=",efermi," eV"
+            write(unit,"(A,F8.4,A,F8.4,A,F8.4,A,F8.4)") "# T=",temperature,"; delta=",delta*1000," meV; E-fermi=",efermi, &
+                " eV; eps_r=",epsilon_r
+            write(unit,"(A)") "# qx qy qz (1/A), omega (eV), loss function, Re chi0, Im chi0 (1/(eV A^2))"
             do iq = 1,nqpts
                 do iomega = 1,nomega
-                    write(unit,'(5F12.8)') q_list_cart(iq,:),omega(iomega),eloss(iomega,iq)
+                    write(unit,'(5F12.8,2ES18.9E3)') q_list_cart(iq,:),omega(iomega),eloss(iomega,iq),chi0(iomega,iq)
                 end do
                 write(unit,*)
             end do

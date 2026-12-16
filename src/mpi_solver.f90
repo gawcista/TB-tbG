@@ -352,7 +352,7 @@ subroutine calculate_eels_mpi(q_list,tag)
     ! q by default: Cartesian
     use ioutils, only: readKPOINTS,writeEELS,writeEELSmatrix
     use constants, only: f_kpoint,prec,basis_rec,rank,nproc,ncache,nomega,omegalist,timer_cpu,timer_mpi,nbands, &
-                         eels_mode,iband,write_matrix,f_matrix
+                         eels_mode,iband,write_matrix,f_matrix,pi
     use utils,only: cross2d,k2cart_list,k2cart_list,k2frac_list
     use eels, only: calculate_IPF_klist,calculate_eels
     real(prec),intent(in) :: q_list(:,:)
@@ -501,7 +501,7 @@ subroutine calculate_eels_mpi(q_list,tag)
         else 
             write(*,*)
         end if
-        call writeEELS(q_list_cart,omegalist,eloss)
+        call writeEELS(q_list_cart,omegalist,eloss,2._prec*IPF*dS/(2._prec*pi)**2)
         ! Write matrix contributions if requested
         if (write_matrix) then
             call writeEELSmatrix(q_list_cart, IPF, matrix_contrib_global, dS)
