@@ -72,7 +72,7 @@ Debugging & profiling
 
 Integration & external deps
 - Assumes Intel Fortran + MKL by default. To use another compiler, set `FC`/`FFLAGS` in `Makefile`.
-- LAPACK routine `zheevr` and BLAS `zgemm` are declared in `interface.f90`; linking must provide these symbols.
+- LAPACK routines `zheevr`, `zhetrd`, `zstemr`, `zunmtr` and BLAS `zgemm` are declared in `interface.f90`; linking must provide these symbols.
 
 Common pitfalls / gotchas
 - POSCAR tag: coordinates may be direct (`D`) or cartesian (`C`) — `parsePOSCAR` handles both but ensure the tag line is present.

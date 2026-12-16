@@ -331,7 +331,7 @@ The output lists, for every k-point of the run, the band pair and the real part,
 
 ## 8. Performance and memory
 
-- Run time is set by the dense diagonalization (LAPACK `zheevr`), which scales as $N^3$ in the number of atoms $N$. For the 1.085° cell (11164 atoms), one diagonalization on 20 cores of a Xeon Gold 6148 node takes 14 s for eigenvalues and 49 s with eigenvectors. The neighbor list for that cell is built once in about 2 s.
+- Run time is set by the dense diagonalization, which scales as $N^3$ in the number of atoms $N$. Eigenvalue-only jobs call LAPACK `zheevr`; for the 1.085° cell (11164 atoms) one call takes 14 s on 20 cores of a Xeon Gold 6148 node. Jobs with eigenvectors tridiagonalize with `zhetrd`, solve the `IBAND` bands with `zstemr` and transform them back with `zunmtr`; for the same cell and 3244 bands these take 134 s, 14 s and 17 s on 4 cores of an EPYC 9554 node. With every core of that node busy (32 ranks × 4 threads) the same steps take 1.9 times as long. The neighbor list for that cell is built once in about 2 s.
 - Band and DOS jobs compute eigenvalues only, and cost the same with or without `IBAND`: the full spectrum is computed and `IBAND` selects the bands that are kept. EELS and `WRITEW` compute eigenvectors, for the `IBAND` range only.
 - A node of 40 such cores computes the eigenvalues of the 11164-atom cell at 40 k-points in 266 s with 10 ranks × 4 threads. Layouts from 40 × 1 to 2 × 20 are within 25% of this. For a 3268-atom cell, 80 k-points take 18 s with 40 × 1 or 20 × 2 and 37 s with 2 × 20.
 - Each rank holds one dense Hamiltonian of $16 N^2$ bytes (2.0 GB for 11164 atoms) plus the LAPACK workspace.
